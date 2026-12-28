@@ -443,6 +443,7 @@ export default function VRShooter() {
         }
         coffee.position.set(0, 0, 2.8);
         room.add(coffee);
+        const cabinetMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d7, roughness: 0.88 });
         const tvConsole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.42), cabinetMat);
         tvConsole.position.set(0, 0.22, 0.1);
         room.add(tvConsole);
@@ -895,7 +896,7 @@ export default function VRShooter() {
       const onResize = () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        if (!renderer.xr.isPresenting) renderer.setSize(window.innerWidth, window.innerHeight);
       };
       window.addEventListener("resize", onResize);
 
