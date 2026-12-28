@@ -399,7 +399,8 @@ export default function VRShooter() {
         }
         // Low coffee table and television console across from the sofa.
         const coffee = new THREE.Group();
-        const coffeeTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 0.72), woodTop);
+        const coffeeWood = new THREE.MeshStandardMaterial({ color: 0x9a6842, roughness: 0.8 });
+        const coffeeTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 0.72), coffeeWood);
         coffeeTop.position.y = 0.42;
         coffee.add(coffeeTop);
         for (const x of [-0.58, 0.58]) for (const z of [-0.27, 0.27]) {
@@ -412,7 +413,7 @@ export default function VRShooter() {
         const tvConsole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.42), cabinetMat);
         tvConsole.position.set(0, 0.22, 0.1);
         room.add(tvConsole);
-        const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.02, 0.09), darkWood);
+        const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.02, 0.09), frameMat);
         tvFrame.position.set(0, 1.12, -0.13);
         room.add(tvFrame);
         const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.89), new THREE.MeshStandardMaterial({ color: 0x101923, emissive: 0x172b3b, emissiveIntensity: 0.18, roughness: 0.22 }));
