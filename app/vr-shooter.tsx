@@ -82,23 +82,64 @@ export default function VRShooter() {
           armMeshes[index].scale.y = Math.max(0.08, delta.length());
         });
       };
-      const makeControllerHand = () => {
+      const handMaterial = new THREE.MeshStandardMaterial({ color: 0xd9a078, roughness: 0.85 });
+      const makeSimpleHand = (isLeft: boolean) => {
         const hand = new THREE.Group();
-        hand.renderOrder = 21;
-        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.12, 0.07), skinMat);
-        hand.add(palm);
-        for (let i = 0; i < 4; i++) {
-          const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.065, 3, 6), skinMat);
-          finger.position.set((i - 1.5) * 0.023, -0.005, -0.065);
-          finger.rotation.x = -0.22;
-          hand.add(finger);
-        }
-        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.045, 3, 6), skinMat);
-        thumb.position.set(-0.068, -0.015, -0.005);
-        thumb.rotation.z = -0.8;
-        hand.add(thumb);
+        // One continuous hand silhouette: wrist, palm, four fingers and side thumb.
+        // This avoids the disconnected "fingers sitting on top of knuckles" look.
+        const outline = new THREE.Shape();
+        const mirror = isLeft ? 1 : -1;
+        outline.moveTo(-0.043, -0.105);
+        outline.quadraticCurveTo(-0.052, -0.055, -0.060, 0.005);
+        outline.quadraticCurveTo(-0.064, 0.035, -0.087, 0.065);
+        outline.quadraticCurveTo(-0.102, 0.085, -0.092, 0.105);
+        outline.quadraticCurveTo(-0.081, 0.123, -0.065, 0.110);
+        outline.lineTo(-0.040, 0.078);
+        outline.lineTo(-0.038, 0.205);
+        outline.quadraticCurveTo(-0.037, 0.229, -0.022, 0.230);
+        outline.quadraticCurveTo(-0.006, 0.230, -0.005, 0.207);
+        outline.lineTo(0.000, 0.245);
+        outline.quadraticCurveTo(0.003, 0.264, 0.018, 0.262);
+        outline.quadraticCurveTo(0.033, 0.260, 0.032, 0.239);
+        outline.lineTo(0.035, 0.207);
+        outline.lineTo(0.041, 0.225);
+        outline.quadraticCurveTo(0.047, 0.243, 0.061, 0.238);
+        outline.quadraticCurveTo(0.075, 0.233, 0.069, 0.211);
+        outline.lineTo(0.061, 0.177);
+        outline.lineTo(0.069, 0.190);
+        outline.quadraticCurveTo(0.080, 0.204, 0.092, 0.194);
+        outline.quadraticCurveTo(0.104, 0.184, 0.093, 0.164);
+        outline.lineTo(0.067, 0.105);
+        outline.quadraticCurveTo(0.063, 0.080, 0.057, 0.055);
+        outline.quadraticCurveTo(0.054, 0.025, 0.047, -0.005);
+        outline.lineTo(0.043, -0.105);
+        outline.quadraticCurveTo(0, -0.122, -0.043, -0.105);
+        const handGeometry = new THREE.ExtrudeGeometry(outline, {
+          depth: 0.025,
+          bevelEnabled: true,
+          bevelSegments: 3,
+          steps: 1,
+          bevelSize: 0.006,
+          bevelThickness: 0.005,
+          curveSegments: 8,
+        });
+        const handMesh = new THREE.Mesh(handGeometry, handMaterial);
+        // Shape's vertical axis becomes the controller's forward direction.
+        handMesh.rotation.x = -Math.PI / 2;
+        // Mirror only across the palm width; never flip the fingers toward the wrist.
+        handMesh.scale.x = isLeft ? 1 : -1;
+        hand.add(handMesh);
+
         return hand;
       };
+      // Quest grip index ordering can differ across runtimes; swap the mirrored
+      // hand meshes so each controller shows the matching anatomical hand.
+      const leftHandModel = makeSimpleHand(false);
+      const rightHandModel = makeSimpleHand(true);
+      grips[0].add(leftHandModel);
+      grips[1].add(rightHandModel);
+      leftHandModel.position.set(0, -0.025, -0.035);
+      rightHandModel.position.set(0, -0.025, -0.035);
 
       const makeStickman = () => {
         const person = new THREE.Group();
@@ -397,19 +438,17 @@ export default function VRShooter() {
           const refSpace = await session.requestReferenceSpace("local-floor");
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           const grips = [renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)];
-          grips.forEach((grip: any) => {
+          grips.forEach((grip: any, index: number) => {
             scene.add(grip);
-            grip.userData.handedness = "none";
-            grip.addEventListener("connected", (event: any) => {
-              grip.userData.handedness = event.data?.handedness || "none";
-            });
-            grip.addEventListener("disconnected", () => {
-              grip.userData.handedness = "none";
-            });
-            const controllerHand = makeControllerHand();
-            controllerHand.userData.isControllerHand = true;
-            grip.add(controllerHand);
+            grip.userData.handedness = index === 0 ? "left" : "right";
           });
+          // Use the proven hand meshes and Quest grip placement from metymo-zaidimas.
+          const leftHandModel = makeSimpleHand(false);
+          const rightHandModel = makeSimpleHand(true);
+          grips[0].add(leftHandModel);
+          grips[1].add(rightHandModel);
+          leftHandModel.position.set(0, -0.025, -0.035);
+          rightHandModel.position.set(0, -0.025, -0.035);
           controllers.forEach((controller: any) => {
             scene.add(controller);
 
