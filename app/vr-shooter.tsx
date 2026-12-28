@@ -397,6 +397,105 @@ export default function VRShooter() {
         createProp("glove", table.position.clone().add(new THREE.Vector3(0.38, 0, -0.12)));
       };
 
+      const libraryItems = [
+        ["HUMAN", "person"], ["CUBE", "cube"], ["SPHERE", "sphere"], ["BALL", "ball"],
+        ["CRATE", "crate"], ["BARREL", "barrel"], ["CONE", "cone"], ["BOTTLE", "bottle"],
+        ["CHAIR", "chair"], ["BOOK", "book"], ["ROBOT", "robot"], ["DUCK", "duck"],
+        ["TABLE", "small-table"], ["POT", "pot"], ["STAR", "star"], ["CAPSULE", "capsule"]
+      ] as const;
+      const spawnLibraryItem = (kind: string, position: any) => {
+        if (kind === "person") {
+          const person = makeStickman();
+          person.position.copy(position);
+          person.position.y = floorY;
+          scene.add(person);
+          spawned.push(person);
+          setSpawnCount(spawned.length);
+          return person;
+        }
+        const group = new THREE.Group();
+        const mats = [
+          0x4c9be8, 0xe9a23b, 0x67bd83, 0xb46ad1, 0xe16d7a, 0x8b9ba8
+        ];
+        const material = new THREE.MeshStandardMaterial({ color: mats[props.length % mats.length], roughness: 0.72, metalness: kind === "robot" ? 0.45 : 0.05 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x252a32, roughness: 0.9 });
+        const add = (geometry: any, mat: any = material, x=0, y=0.35, z=0) => {
+          const mesh = new THREE.Mesh(geometry, mat);
+          mesh.position.set(x,y,z);
+          group.add(mesh);
+          return mesh;
+        };
+        if (kind === "cube" || kind === "crate") {
+          add(new THREE.BoxGeometry(0.42,0.42,0.42), material, 0, 0.21);
+          if (kind === "crate") {
+            for (const y of [0.08,0.34]) add(new THREE.BoxGeometry(0.44,0.035,0.44), dark, 0, y);
+            add(new THREE.BoxGeometry(0.035,0.44,0.44), dark);
+          }
+        } else if (kind === "sphere" || kind === "ball" || kind === "duck") {
+          add(new THREE.SphereGeometry(kind === "duck" ? 0.22 : 0.23,24,18), material, 0, 0.23);
+          if (kind === "duck") {
+            const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07,0.16,12), new THREE.MeshStandardMaterial({color:0xf5a623}));
+            beak.rotation.x = Math.PI/2; beak.position.set(0,0.22,0.2); group.add(beak);
+            add(new THREE.SphereGeometry(0.025,10,8), dark, -0.08,0.29,0.17);
+            add(new THREE.SphereGeometry(0.025,10,8), dark, 0.08,0.29,0.17);
+          }
+        } else if (kind === "barrel") {
+          add(new THREE.CylinderGeometry(0.22,0.22,0.55,20), material,0,0.28);
+          for (const y of [0.08,0.48]) {
+            const hoop = add(new THREE.TorusGeometry(0.222,0.018,8,24),dark,0,y);
+            hoop.rotation.x = Math.PI/2;
+          }
+        } else if (kind === "cone") add(new THREE.ConeGeometry(0.24,0.55,20), material,0,0.28);
+        else if (kind === "bottle") {
+          add(new THREE.CylinderGeometry(0.12,0.15,0.38,18), material,0,0.21);
+          add(new THREE.CylinderGeometry(0.065,0.09,0.16,16), material,0,0.48);
+          add(new THREE.CylinderGeometry(0.055,0.055,0.06,12), dark,0,0.59);
+        } else if (kind === "chair") {
+          add(new THREE.BoxGeometry(0.48,0.08,0.45),material,0,0.48);
+          add(new THREE.BoxGeometry(0.48,0.52,0.08),material,0,0.76,-0.18);
+          for (const x of [-0.19,0.19]) for (const z of [-0.16,0.16]) add(new THREE.BoxGeometry(0.055,0.46,0.055),dark,x,0.23,z);
+        } else if (kind === "book") {
+          add(new THREE.BoxGeometry(0.34,0.07,0.44),material,0,0.08);
+          add(new THREE.BoxGeometry(0.035,0.075,0.44),dark,-0.15,0.08);
+        } else if (kind === "robot") {
+          add(new THREE.BoxGeometry(0.3,0.36,0.2),material,0,0.48);
+          add(new THREE.BoxGeometry(0.24,0.22,0.22),dark,0,0.8);
+          for (const x of [-0.1,0.1]) add(new THREE.SphereGeometry(0.035,12,10),new THREE.MeshStandardMaterial({color:0x73e5ff,emissive:0x1b8cb0}),x,0.82,0.12);
+          for (const x of [-0.22,0.22]) add(new THREE.CylinderGeometry(0.045,0.045,0.32,12),dark,x,0.48);
+        } else if (kind === "small-table") {
+          add(new THREE.BoxGeometry(0.65,0.08,0.5),material,0,0.48);
+          for (const x of [-0.25,0.25]) for (const z of [-0.18,0.18]) add(new THREE.BoxGeometry(0.05,0.48,0.05),dark,x,0.24,z);
+        } else if (kind === "pot") {
+          add(new THREE.CylinderGeometry(0.18,0.13,0.28,20),material,0,0.14);
+          add(new THREE.TorusGeometry(0.18,0.025,8,20),dark,0,0.28);
+        } else if (kind === "star") {
+          const shape = new THREE.Shape();
+          for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2;const r=i%2===0?0.25:0.11;const x=Math.cos(a)*r;const y=Math.sin(a)*r;if(i===0)shape.moveTo(x,y);else shape.lineTo(x,y);}
+          shape.closePath();
+          const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:0.08,bevelEnabled:true,bevelSize:0.02,bevelThickness:0.02,bevelSegments:2}),material);
+          star.position.set(0,0.2,0); group.add(star);
+        } else add(new THREE.CapsuleGeometry(0.16,0.32,6,12),material,0,0.3);
+        group.position.copy(position);
+        group.position.y = floorY + 0.82;
+        group.userData.velocity = null;
+        group.userData.kind = kind;
+        scene.add(group);
+        props.push(group);
+        return group;
+      };
+
+      const makeImpactHole = (point: any, normal: any) => {
+        // Small stylized impact dent/mark at the exact contact point.
+        const mark = new THREE.Group();
+        const darkMark = new THREE.Mesh(new THREE.CircleGeometry(0.055, 20), new THREE.MeshBasicMaterial({ color: 0x24252a, side: THREE.DoubleSide }));
+        const rim = new THREE.Mesh(new THREE.RingGeometry(0.055, 0.075, 24), new THREE.MeshBasicMaterial({ color: 0x9a5945, side: THREE.DoubleSide }));
+        mark.add(darkMark, rim);
+        mark.position.copy(point).addScaledVector(normal, 0.006);
+        mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), normal.clone().normalize());
+        scene.add(mark);
+        return mark;
+      };
+
       const spawnAtCurrentHit = () => {
         const floorMatrix = currentHitMatrix ? currentHitMatrix.clone() : new THREE.Matrix4().makeTranslation(0, 0, -3);
         // Lower the entire virtual room and everything spawned on its floor.
@@ -438,6 +537,7 @@ export default function VRShooter() {
         });
       };
 
+      const impactMarks: any[] = [];
       let impactAudio: AudioContext | null = null;
       const playImpactSound = (strength: number) => {
         try {
@@ -557,9 +657,34 @@ export default function VRShooter() {
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           const grips = [renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)];
           grips.forEach((grip: any, index: number) => {
-            // Keep grip poses aligned with the headset during virtual locomotion.
             playerRig.add(grip);
             grip.userData.handedness = index === 0 ? "left" : "right";
+            if (index === 0) {
+              const wristMenu = new THREE.Group();
+              wristMenu.position.set(0.02, 0.13, -0.08);
+              wristMenu.rotation.x = -0.45;
+              const panel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.018), new THREE.MeshStandardMaterial({color:0x101b2c, roughness:0.6, metalness:0.2}));
+              wristMenu.add(panel);
+              const buttons: any[] = [];
+              libraryItems.forEach(([label, kind], i) => {
+                const col = i % 2, row = Math.floor(i / 2);
+                const buttonMesh = new THREE.Mesh(new THREE.BoxGeometry(0.115,0.043,0.025), new THREE.MeshStandardMaterial({color:0x287aaf, emissive:0x09243a}));
+                buttonMesh.position.set(col===0?-0.068:0.068,0.155-row*0.049,0.022);
+                buttonMesh.userData.spawnKind = kind;
+                wristMenu.add(buttonMesh);
+                buttons.push(buttonMesh);
+                const canvas = document.createElement("canvas");
+                canvas.width=256; canvas.height=96;
+                const ctx=canvas.getContext("2d");
+                if(ctx){ctx.fillStyle="#ffffff";ctx.font="bold 44px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,128,48);}
+                const texture = new THREE.CanvasTexture(canvas);
+                const textMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.105,0.034),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false}));
+                textMesh.position.copy(buttonMesh.position).add(new THREE.Vector3(0,0,0.014));
+                wristMenu.add(textMesh);
+              });
+              grip.add(wristMenu);
+              controllerMenuButtons[index] = buttons;
+            }
           });
           // Use the proven hand meshes and Quest grip placement from metymo-zaidimas.
           const leftHandModel = makeSimpleHand(false);
@@ -579,9 +704,20 @@ export default function VRShooter() {
               const meshes: any[] = [];
               spawned.forEach((person) => person.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
               props.forEach((prop) => prop.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
-              const intersections = raycaster.intersectObjects(meshes, false);
+              const menuButtons = controllerMenuButtons[controllers.indexOf(controller)] || [];
+              const intersections = raycaster.intersectObjects([...meshes, ...menuButtons], false);
+              if (intersections.length && menuButtons.includes(intersections[0].object)) {
+                const itemKind = intersections[0].object.userData.spawnKind;
+                const spawnPoint = camera.getWorldPosition(new THREE.Vector3()).add(cameraForward.set(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(1.25));
+                spawnLibraryItem(itemKind, spawnPoint);
+                setStatus("Library: sukurtas " + itemKind.toUpperCase());
+                return;
+              }
               if (intersections.length && activeTool !== "grab") {
                 const hit = intersections[0];
+                if (spawned.some((person) => { let root = hit.object; while(root.parent && root !== person) root = root.parent; return root === person; })) {
+                  makeImpactHole(hit.point, hit.face?.normal ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0,0,1));
+                }
                 if (activeTool === "brush") {
                   paintMesh(hit.object, paintColor);
                 } else {
@@ -642,6 +778,7 @@ export default function VRShooter() {
       setArReady(true);
 
       const controllerHitSources: any[] = [];
+      const controllerMenuButtons: any[][] = [];
       renderer.setAnimationLoop((_: number, frame: any) => {
         const dt = Math.min(physicsClock.getDelta(), 0.04);
         if (frame) {
