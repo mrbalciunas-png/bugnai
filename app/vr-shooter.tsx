@@ -35,6 +35,13 @@ export default function VRShooter() {
       scene.add(light);
 
       const spawned: any[] = [];
+      const grabbed = new Map<any, any>();
+      const previousControllerPositions = new Map<any, any>();
+      const splatterParticles: any[] = [];
+      const raycaster = new THREE.Raycaster();
+      const tempMatrix = new THREE.Matrix4();
+      const cameraRight = new THREE.Vector3();
+      const cameraForward = new THREE.Vector3();
       const makeStickman = () => {
         const person = new THREE.Group();
         const skin = new THREE.MeshStandardMaterial({ color: 0xffc28b, roughness: 0.8 });
@@ -109,12 +116,32 @@ export default function VRShooter() {
           return;
         }
         const person = makeStickman();
-        person.position.setFromMatrixPosition(currentHitMatrix);
-        person.quaternion.setFromRotationMatrix(currentHitMatrix);
+        const floorMatrix = currentHitMatrix.clone();
+        person.position.setFromMatrixPosition(floorMatrix);
+        person.quaternion.setFromRotationMatrix(floorMatrix);
+        camera.getWorldDirection(cameraForward);
+        cameraForward.y = 0;
+        if (cameraForward.lengthSq() < 0.001) cameraForward.set(0, 0, -1);
+        cameraForward.normalize();
+        cameraRight.set(-cameraForward.z, 0, cameraForward.x);
+        // Place the character beside the player, not several metres away.
+        person.position.addScaledVector(cameraRight, 0.58);
+        person.position.addScaledVector(cameraForward, 0.72);
         scene.add(person);
         spawned.push(person);
         setSpawnCount(spawned.length);
-        setStatus("Stick man atsirado! Spausk SPAWN dar kartą, kad sukurtum daugiau.");
+        setStatus("Stick man šalia tavęs! Nukreipk pultelį į jį ir spausk gaiduką, kad paimtum.");
+      };
+
+      const makeSplatter = (origin: any) => {
+        // Stylized red particle splash (arcade effect, not realistic gore).
+        const material = new THREE.MeshBasicMaterial({ color: 0xd7193f });
+        for (let i = 0; i < 16; i++) {
+          const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.018 + Math.random() * 0.018, 6, 5), material.clone());
+          mesh.position.copy(origin).add(new THREE.Vector3((Math.random() - 0.5) * 0.18, 0.08 + Math.random() * 0.16, (Math.random() - 0.5) * 0.18));
+          scene.add(mesh);
+          splatterParticles.push({ mesh, velocity: new THREE.Vector3((Math.random() - 0.5) * 1.8, 0.6 + Math.random() * 1.4, (Math.random() - 0.5) * 1.8), life: 0.55 + Math.random() * 0.35 });
+        }
       };
 
       const onResize = () => {
@@ -163,6 +190,39 @@ export default function VRShooter() {
           const refSpace = await session.requestReferenceSpace("local");
           viewerSpace = await session.requestReferenceSpace("viewer");
           hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+          const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
+          controllers.forEach((controller: any) => {
+            scene.add(controller);
+            controller.addEventListener("selectstart", () => {
+              tempMatrix.identity().extractRotation(controller.matrixWorld);
+              raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+              raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+              const meshes: any[] = [];
+              spawned.forEach((person) => person.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
+              const intersections = raycaster.intersectObjects(meshes, false);
+              if (intersections.length) {
+                let target = intersections[0].object;
+                while (target.parent && !spawned.includes(target)) target = target.parent;
+                if (spawned.includes(target)) {
+                  grabbed.set(controller, target);
+                  controller.attach(target);
+                  target.userData.velocity = new THREE.Vector3();
+                  setStatus("Paimtas! Pajudink pultelį ir atleisk gaiduką, kad mestum.");
+                }
+              }
+            });
+            controller.addEventListener("selectend", () => {
+              const person = grabbed.get(controller);
+              if (!person) return;
+              scene.attach(person);
+              const current = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
+              const previous = previousControllerPositions.get(controller) || current.clone();
+              person.userData.velocity = current.sub(previous).multiplyScalar(5);
+              grabbed.delete(controller);
+              setStatus("Mesk stick man į stalą ar kitą paviršių!");
+            });
+          });
+          (renderer as any).userData = { arReferenceSpace: refSpace, controllers };
           spawnButton.style.display = "block";
           arButton.style.display = "none";
           setStatus("Ieškau grindų… Nukreipk kamerą žemyn į laisvą vietą.");
@@ -184,10 +244,20 @@ export default function VRShooter() {
       host.appendChild(spawnButton);
       setArReady(true);
 
+      const controllerHitSources: any[] = [];
       renderer.setAnimationLoop((_: number, frame: any) => {
         if (frame && hitTestSource) {
           const session = renderer.xr.getSession();
           const referenceSpace = (renderer as any).userData?.arReferenceSpace;
+          const controllers = (renderer as any).userData?.controllers || [];
+          controllers.forEach((controller: any) => {
+            const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
+            previousControllerPositions.set(controller, position);
+            const held = grabbed.get(controller);
+            if (held) {
+              held.userData.velocity = new THREE.Vector3();
+            }
+          });
           const results = frame.getHitTestResults(hitTestSource);
           if (results.length && referenceSpace) {
             const pose = results[0].getPose(referenceSpace);
@@ -204,6 +274,37 @@ export default function VRShooter() {
           } else {
             reticle.visible = false;
             currentHitMatrix = null;
+          }
+        }
+        // Lightweight ragdoll-like falling and impact feedback for released characters.
+        const dt = Math.min(renderer.getClock?.()?.getDelta?.() || 0.016, 0.04);
+        spawned.forEach((person) => {
+          if (grabbed.size && Array.from(grabbed.values()).includes(person)) return;
+          const velocity = person.userData.velocity;
+          if (!velocity || velocity.lengthSq() < 0.00001) return;
+          velocity.y -= 3.8 * dt;
+          person.position.addScaledVector(velocity, dt);
+          person.rotation.x += velocity.z * dt * 0.35;
+          person.rotation.z -= velocity.x * dt * 0.35;
+          if (person.position.y < 0.02) {
+            person.position.y = 0.02;
+            if (velocity.length() > 1.0) makeSplatter(person.position.clone());
+            velocity.multiplyScalar(0.25);
+            velocity.y = Math.abs(velocity.y) * 0.18;
+            if (velocity.length() < 0.18) person.userData.velocity = null;
+          }
+        });
+        for (let i = splatterParticles.length - 1; i >= 0; i--) {
+          const p = splatterParticles[i];
+          p.life -= dt;
+          p.mesh.position.addScaledVector(p.velocity, dt);
+          p.velocity.y -= 2.5 * dt;
+          p.mesh.scale.multiplyScalar(0.985);
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            p.mesh.geometry.dispose();
+            p.mesh.material.dispose();
+            splatterParticles.splice(i, 1);
           }
         }
         renderer.render(scene, camera);
