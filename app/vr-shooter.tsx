@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 export default function VRShooter() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState("Paspausk START AR ir nukreipk kamerą į grindis.");
+  const [status, setStatus] = useState("Paspausk START VR ir įeik į virtualų kambarį.");
   const [arReady, setArReady] = useState(false);
   const [spawnCount, setSpawnCount] = useState(0);
 
@@ -20,13 +20,13 @@ export default function VRShooter() {
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 30);
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.xr.enabled = true;
       renderer.xr.setReferenceSpaceType("local");
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.setClearColor(0x000000, 0);
+      renderer.setClearColor(0x182536, 1);
       host.appendChild(renderer.domElement);
 
       scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.0));
@@ -122,23 +122,17 @@ export default function VRShooter() {
       const makeRoom = (origin: any, right: any, forward: any) => {
         const room = new THREE.Group();
         room.position.copy(origin);
-        const wallMat = new THREE.MeshBasicMaterial({
-          color: 0x54b8ff, transparent: true, opacity: 0.075,
-          side: THREE.DoubleSide, depthWrite: false
-        });
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x26394f, roughness: 0.94, side: THREE.DoubleSide });
         const edgeMat = new THREE.LineBasicMaterial({ color: 0x58c9ff, transparent: true, opacity: 0.9 });
-        const floorMat = new THREE.MeshBasicMaterial({
-          color: 0x50bfff, transparent: true, opacity: 0.10,
-          side: THREE.DoubleSide, depthWrite: false
-        });
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), floorMat);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x35485d, roughness: 0.92 });
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), floorMat);
         floor.rotation.x = -Math.PI / 2;
-        floor.position.y = 0.012;
+        floor.position.y = 0;
         room.add(floor);
-        const grid = new THREE.GridHelper(4, 20, 0x61caff, 0x3c8eb5);
-        grid.position.y = 0.02;
+        const grid = new THREE.GridHelper(6, 24, 0x71869a, 0x465b70);
+        grid.position.y = 0.008;
         (grid.material as any).transparent = true;
-        (grid.material as any).opacity = 0.38;
+        (grid.material as any).opacity = 0.28;
         room.add(grid);
         const wallSpecs = [
           { x: 0, z: -2, ry: 0 },
@@ -147,14 +141,14 @@ export default function VRShooter() {
           { x: 2, z: 0, ry: Math.PI / 2 }
         ];
         wallSpecs.forEach((spec) => {
-          const wall = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5), wallMat);
-          wall.position.set(spec.x, 1.25, spec.z);
+          const wall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), wallMat);
+          wall.position.set(spec.x * 1.5, 1.5, spec.z * 1.5);
           wall.rotation.y = spec.ry;
           room.add(wall);
         });
         const corners = [
-          [-2, 0, -2], [2, 0, -2], [-2, 0, 2], [2, 0, 2],
-          [-2, 2.5, -2], [2, 2.5, -2], [-2, 2.5, 2], [2, 2.5, 2]
+          [-3, 0, -3], [3, 0, -3], [-3, 0, 3], [3, 0, 3],
+          [-3, 3, -3], [3, 3, -3], [-3, 3, 3], [3, 3, 3]
         ];
         const edgePairs = [[0,1],[0,2],[1,3],[2,3],[4,5],[4,6],[5,7],[6,7],[0,4],[1,5],[2,6],[3,7]];
         edgePairs.forEach(([a,b]) => {
@@ -222,12 +216,8 @@ export default function VRShooter() {
       };
 
       const spawnAtCurrentHit = () => {
-        if (!currentHitMatrix) {
-          setStatus("Pirmiausia nukreipk kamerą į grindis, kol pasirodys žalias žiedas.");
-          return;
-        }
+        const floorMatrix = currentHitMatrix ? currentHitMatrix.clone() : new THREE.Matrix4().makeTranslation(0, 0, -3);
         const person = makeStickman();
-        const floorMatrix = currentHitMatrix.clone();
         person.position.setFromMatrixPosition(floorMatrix);
         floorY = person.position.y;
         person.quaternion.setFromRotationMatrix(floorMatrix);
@@ -283,7 +273,7 @@ export default function VRShooter() {
       window.addEventListener("resize", onResize);
 
       const arButton = document.createElement("button");
-      arButton.textContent = "START AR";
+      arButton.textContent = "START VR";
       Object.assign(arButton.style, {
         position: "fixed", left: "50%", bottom: "28px", transform: "translateX(-50%)",
         padding: "15px 28px", border: "0", borderRadius: "999px",
@@ -340,24 +330,18 @@ export default function VRShooter() {
       arButton.addEventListener("click", async () => {
         const xr = (navigator as any).xr;
         if (!xr) {
-          setStatus("AR nepalaikomas šioje naršyklėje. Bandyk Meta Quest Browser arba AR palaikantį telefoną.");
+          setStatus("VR nepalaikomas. Bandyk Meta Quest Browser.");
           return;
         }
         try {
-          const supported = await xr.isSessionSupported("immersive-ar");
+          const supported = await xr.isSessionSupported("immersive-vr");
           if (!supported) {
-            setStatus("Šis įrenginys nepalaiko WebXR AR režimo.");
+            setStatus("Šis įrenginys nepalaiko WebXR VR režimo.");
             return;
           }
-          const session = await xr.requestSession("immersive-ar", {
-            requiredFeatures: ["hit-test"],
-            optionalFeatures: ["local-floor", "dom-overlay", "plane-detection"],
-            domOverlay: { root: host }
-          });
+          const session = await xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor"] });
           await renderer.xr.setSession(session);
-          const refSpace = await session.requestReferenceSpace("local");
-          viewerSpace = await session.requestReferenceSpace("viewer");
-          hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+          const refSpace = await session.requestReferenceSpace("local-floor");
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           controllers.forEach((controller: any) => {
             scene.add(controller);
@@ -408,7 +392,9 @@ export default function VRShooter() {
           spawnButton.style.display = "block";
           toolPanel.style.display = "flex";
           arButton.style.display = "none";
-          setStatus("Ieškau grindų… Nukreipk kamerą žemyn į laisvą vietą.");
+          currentHitMatrix = new THREE.Matrix4().makeTranslation(0, 0, -3);
+          if (!hasSpawnedFirst) { spawnAtCurrentHit(); hasSpawnedFirst = true; }
+          setStatus("Virtualus kambarys paruoštas. Visi daiktai atsiranda kambario viduje.");
           session.addEventListener("end", () => {
             hitTestSource?.cancel?.();
             hitTestSource = null;
@@ -445,33 +431,7 @@ export default function VRShooter() {
             }
           });
           detectedSurfacePlanes = [];
-          const detected = (frame as any).detectedPlanes;
-          if (detected && referenceSpace) {
-            for (const plane of detected) {
-              const planePose = frame.getPose(plane.planeSpace, referenceSpace);
-              if (planePose) detectedSurfacePlanes.push({
-                pose: new THREE.Matrix4().fromArray(planePose.transform.matrix),
-                polygon: Array.from(plane.polygon || [])
-              });
-            }
-          }
-          const results = frame.getHitTestResults(hitTestSource);
-          if (results.length && referenceSpace) {
-            const pose = results[0].getPose(referenceSpace);
-            if (pose) {
-              currentHitMatrix = new THREE.Matrix4().fromArray(pose.transform.matrix);
-              reticle.position.setFromMatrixPosition(currentHitMatrix);
-              reticle.quaternion.setFromRotationMatrix(currentHitMatrix);
-              reticle.visible = true;
-              if (!hasSpawnedFirst) {
-                hasSpawnedFirst = true;
-                spawnAtCurrentHit();
-              }
-            }
-          } else {
-            reticle.visible = false;
-            currentHitMatrix = null;
-          }
+          reticle.visible = false;
         }
         // Detect real-world planes such as tabletops and walls when WebXR supports it.
         [...spawned, ...props].forEach((person) => {
@@ -568,9 +528,9 @@ export default function VRShooter() {
       <div ref={hostRef} className="absolute inset-0" />
       <div className="pointer-events-none absolute left-4 top-4 right-4 flex items-start justify-between gap-3">
         <div className="rounded-2xl border border-white/20 bg-black/55 px-4 py-3 shadow-xl backdrop-blur">
-          <div className="text-xs font-bold uppercase tracking-[.2em] text-green-300">AUGMENTED REALITY</div>
+          <div className="text-xs font-bold uppercase tracking-[.2em] text-green-300">VIRTUAL REALITY</div>
           <h1 className="mt-1 text-xl font-black">STICK MAN SANDBOX</h1>
-          <p className="mt-1 text-xs text-white/80">Pastatyk veikėjus savo tikroje aplinkoje.</p>
+          <p className="mt-1 text-xs text-white/80">Žaisk pilnai virtualiame kambaryje.</p>
         </div>
         <div className="rounded-2xl border border-white/20 bg-black/55 px-4 py-3 text-right backdrop-blur">
           <div className="text-[10px] font-bold uppercase tracking-wider text-green-300">VEIKĖJAI</div>
