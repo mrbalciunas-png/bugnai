@@ -487,18 +487,6 @@ export default function VRShooter() {
         return group;
       };
 
-      const makeImpactHole = (point: any, normal: any) => {
-        // Small stylized impact dent/mark at the exact contact point.
-        const mark = new THREE.Group();
-        const darkMark = new THREE.Mesh(new THREE.CircleGeometry(0.055, 20), new THREE.MeshBasicMaterial({ color: 0x24252a, side: THREE.DoubleSide }));
-        const rim = new THREE.Mesh(new THREE.RingGeometry(0.055, 0.075, 24), new THREE.MeshBasicMaterial({ color: 0x9a5945, side: THREE.DoubleSide }));
-        mark.add(darkMark, rim);
-        mark.position.copy(point).addScaledVector(normal, 0.006);
-        mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), normal.clone().normalize());
-        scene.add(mark);
-        return mark;
-      };
-
       const damageHumanoid = (humanoid: any, point: any, amount: number) => {
         const now = performance.now();
         if (now - (humanoid.userData.lastDamage || 0) < 420) return;
@@ -780,25 +768,32 @@ export default function VRShooter() {
               const meshes: any[] = [];
               spawned.forEach((person) => person.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
               props.forEach((prop) => prop.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
-              const menuButtons = controllerMenuButtons[controllers.indexOf(controller)] || [];
-              const intersections = raycaster.intersectObjects([...meshes, ...menuButtons], false);
-              // Wrist buttons can be hard to hit with controller rays in Quest, so also
-              // accept a generous 3D ray-to-button distance around each button center.
-              let libraryButton: any = intersections.find((hit: any) => menuButtons.includes(hit.object))?.object || null;
-              if (!libraryButton && menuButtons.length) {
+              const controllerIndex = controllers.indexOf(controller);
+              const menuButtons = controllerMenuButtons[controllerIndex] || [];
+              const grips = (renderer as any).userData?.grips || [];
+              const menuGrip = grips[controllerIndex];
+              // Wrist library is attached to the controller grip, so test input from
+              // that same grip pose rather than the differently-oriented target ray.
+              let libraryButton: any = null;
+              if (menuButtons.length && menuGrip) {
+                menuGrip.updateWorldMatrix(true, true);
+                const menuOrigin = menuGrip.getWorldPosition(new THREE.Vector3());
+                const menuDirection = new THREE.Vector3(0, 0, -1).applyQuaternion(menuGrip.getWorldQuaternion(new THREE.Quaternion())).normalize();
+                const menuRay = new THREE.Ray(menuOrigin, menuDirection);
                 let nearestAlongRay = Infinity;
                 for (const button of menuButtons) {
                   button.updateWorldMatrix(true, false);
                   const center = button.getWorldPosition(new THREE.Vector3());
-                  const along = center.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction);
-                  if (along < 0 || along > 1.15 || along >= nearestAlongRay) continue;
-                  const closest = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, along);
-                  if (center.distanceTo(closest) < 0.14) {
+                  const along = center.clone().sub(menuOrigin).dot(menuDirection);
+                  if (along < 0 || along > 1.5 || along >= nearestAlongRay) continue;
+                  const closest = menuOrigin.clone().addScaledVector(menuDirection, along);
+                  if (center.distanceTo(closest) < 0.30) {
                     nearestAlongRay = along;
                     libraryButton = button;
                   }
                 }
               }
+              const intersections = raycaster.intersectObjects(meshes, false);
               if (libraryButton) {
                 const itemKind = libraryButton.userData.spawnKind;
                 const spawnPoint = camera.getWorldPosition(new THREE.Vector3()).add(cameraForward.set(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(1.25));
@@ -810,7 +805,6 @@ export default function VRShooter() {
               if (intersections.length && activeTool !== "grab") {
                 const hit = intersections[0];
                 if (spawned.some((person) => { let root = hit.object; while(root.parent && root !== person) root = root.parent; return root === person; })) {
-                  makeImpactHole(hit.point, hit.face?.normal ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0,0,1));
                 }
                 if (activeTool === "brush") {
                   paintMesh(hit.object, paintColor);
@@ -953,7 +947,6 @@ export default function VRShooter() {
                 velocity.reflect(normal).multiplyScalar(0.42);
                 playImpactSound(velocity.length());
                 makeSplatter(closestBody.clone());
-                makeImpactHole(closestBody.clone(), normal.clone());
                 const impactSpeed = Math.max(0, velocity.length());
                 const damage = Math.min(40, Math.max(5, Math.round(impactSpeed * 12)));
                 damageHumanoid(humanoid, closestBody.clone(), damage);
