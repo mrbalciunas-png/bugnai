@@ -217,12 +217,15 @@ export default function VRShooter() {
       // A small classic drum kit stands in front of the player.
       // Each drum has a wooden shell, metal rims and a taut playing head.
       const drumParts: any[] = [];
+      // The kit is parented to a yaw-only rig that follows the player's headset.
+      // This keeps every drum close and directly in front, even while turning.
+      const drumRig = new THREE.Group();
+      scene.add(drumRig);
       const drumSpecs = [
-        // Low, horizontal drums arranged in a reachable semicircle about 2–2.5 m ahead.
-        { name: "BASS", x: 0, y: 0.48, z: 2.25, radius: 0.58, depth: 0.48, color: 0x6b3924, head: 0xf0e8d8, pitch: 82 },
-        { name: "SNARE", x: -0.92, y: 0.68, z: 1.72, radius: 0.38, depth: 0.24, color: 0x9b9b9b, head: 0xf5f0e5, pitch: 185 },
-        { name: "TOM", x: 0.05, y: 0.72, z: 1.48, radius: 0.42, depth: 0.34, color: 0x7b4329, head: 0xf3eadb, pitch: 125 },
-        { name: "FLOOR TOM", x: 1.02, y: 0.52, z: 1.82, radius: 0.48, depth: 0.48, color: 0x7b4329, head: 0xf3eadb, pitch: 105 },
+        { name: "BASS", x: 0, y: 0.46, z: -0.88, radius: 0.58, depth: 0.48, color: 0x6b3924, head: 0xf0e8d8, pitch: 82 },
+        { name: "SNARE", x: -0.78, y: 0.63, z: -0.62, radius: 0.38, depth: 0.24, color: 0x9b9b9b, head: 0xf5f0e5, pitch: 185 },
+        { name: "TOM", x: 0, y: 0.68, z: -0.48, radius: 0.42, depth: 0.34, color: 0x7b4329, head: 0xf3eadb, pitch: 125 },
+        { name: "FLOOR TOM", x: 0.78, y: 0.48, z: -0.66, radius: 0.48, depth: 0.48, color: 0x7b4329, head: 0xf3eadb, pitch: 105 },
       ];
       const chrome = new THREE.MeshStandardMaterial({ color: 0xb9c2c9, metalness: 0.82, roughness: 0.25 });
       drumSpecs.forEach((spec) => {
@@ -258,7 +261,7 @@ export default function VRShooter() {
           }
         }
         group.position.set(spec.x, spec.y, spec.z);
-        scene.add(group);
+        drumRig.add(group);
         drumParts.push({ group, head, spec, lastHit: 0 });
       });
 
@@ -420,8 +423,19 @@ export default function VRShooter() {
       };
       drawScoreBoard();
       const clock = new THREE.Clock();
+      const headsetForward = new THREE.Vector3();
+      const headsetPosition = new THREE.Vector3();
       renderer.setAnimationLoop(() => {
         const delta = Math.min(clock.getDelta(), 0.05);
+        camera.getWorldPosition(headsetPosition);
+        camera.getWorldDirection(headsetForward);
+        headsetForward.y = 0;
+        if (headsetForward.lengthSq() > 0.0001) {
+          headsetForward.normalize();
+          drumRig.position.set(headsetPosition.x, headsetPosition.y - 1.08, headsetPosition.z);
+          drumRig.rotation.y = Math.atan2(-headsetForward.x, -headsetForward.z);
+        }
+        drumRig.updateMatrixWorld(true);
         leftController.updateMatrixWorld(true);
         rightController.updateMatrixWorld(true);
         const sticks = [leftStick, rightStick];
