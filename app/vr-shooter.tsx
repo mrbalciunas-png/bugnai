@@ -134,6 +134,7 @@ export default function VRShooter() {
       };
       const makeStickman = () => {
         const person = new THREE.Group();
+        person.userData.health = 100;
         const skin = new THREE.MeshStandardMaterial({ color: 0xc98f6b, roughness: 0.72 });
         const shirt = new THREE.MeshStandardMaterial({ color: 0x354e68, roughness: 0.92 });
         const pants = new THREE.MeshStandardMaterial({ color: 0x252b35, roughness: 0.95 });
@@ -498,6 +499,34 @@ export default function VRShooter() {
         return mark;
       };
 
+      const damageHumanoid = (humanoid: any, point: any, amount: number) => {
+        const now = performance.now();
+        if (now - (humanoid.userData.lastDamage || 0) < 420) return;
+        humanoid.userData.lastDamage = now;
+        humanoid.userData.health = Math.max(0, (humanoid.userData.health ?? 100) - amount);
+        const canvas = document.createElement("canvas");
+        canvas.width = 256; canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.font = "bold 76px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.lineWidth = 12; ctx.strokeStyle = "#241018"; ctx.fillStyle = "#ff405d";
+          ctx.strokeText("-" + amount, 128, 64); ctx.fillText("-" + amount, 128, 64);
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        const popup = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+        popup.position.copy(point).add(new THREE.Vector3(0, 0.18, 0));
+        popup.scale.set(0.42, 0.21, 1);
+        popup.userData.life = 1.0;
+        scene.add(popup); damagePopups.push(popup);
+        if (humanoid.userData.health <= 0) {
+          humanoid.userData.knockedOut = true;
+          humanoid.userData.velocity = new THREE.Vector3(0, 0.8, 0);
+          setStatus("VEIKĖJAS NUKAUTAS!");
+        } else {
+          setStatus("Žala: -" + amount + " HP · Liko " + humanoid.userData.health + " HP");
+        }
+      };
+
       const spawnAtCurrentHit = () => {
         const floorMatrix = currentHitMatrix ? currentHitMatrix.clone() : new THREE.Matrix4().makeTranslation(0, 0, -3);
         // Lower the entire virtual room and everything spawned on its floor.
@@ -540,6 +569,7 @@ export default function VRShooter() {
       };
 
       const impactMarks: any[] = [];
+      const damagePopups: any[] = [];
       let impactAudio: AudioContext | null = null;
       const playImpactSound = (strength: number) => {
         try {
@@ -924,6 +954,9 @@ export default function VRShooter() {
                 playImpactSound(velocity.length());
                 makeSplatter(closestBody.clone());
                 makeImpactHole(closestBody.clone(), normal.clone());
+                const impactSpeed = Math.max(0, velocity.length());
+                const damage = Math.min(40, Math.max(5, Math.round(impactSpeed * 12)));
+                damageHumanoid(humanoid, closestBody.clone(), damage);
                 humanoid.userData.lastImpact = performance.now();
                 break;
               }
@@ -964,6 +997,19 @@ export default function VRShooter() {
           }
           if (impacted && velocity.length() < 0.25) person.userData.velocity = null;
         });
+        for (let i = damagePopups.length - 1; i >= 0; i--) {
+          const popup = damagePopups[i];
+          popup.userData.life -= dt;
+          popup.position.y += dt * 0.42;
+          popup.material.opacity = Math.max(0, popup.userData.life);
+          popup.scale.multiplyScalar(1 + dt * 0.22);
+          if (popup.userData.life <= 0) {
+            scene.remove(popup);
+            popup.material.map?.dispose?.();
+            popup.material.dispose();
+            damagePopups.splice(i, 1);
+          }
+        }
         for (let i = splatterParticles.length - 1; i >= 0; i--) {
           const p = splatterParticles[i];
           p.life -= dt;
