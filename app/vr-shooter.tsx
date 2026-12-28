@@ -257,6 +257,37 @@ export default function VRShooter() {
         drumParts.push({ group, head, spec, lastHit: 0 });
       });
 
+      // Quest controller grips carry the visible hands, sticks and score display.
+      const leftController = renderer.xr.getControllerGrip(0);
+      const rightController = renderer.xr.getControllerGrip(1);
+      const leftRay = renderer.xr.getController(0);
+      const rightRay = renderer.xr.getController(1);
+      scene.add(leftController, rightController, leftRay, rightRay);
+      const handMaterial = new THREE.MeshStandardMaterial({ color: 0xd9a078, roughness: 0.85 });
+      const makeSimpleHand = (isLeft: boolean) => {
+        const hand = new THREE.Group();
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.16, 0.035), handMaterial);
+        palm.position.y = 0.035;
+        hand.add(palm);
+        for (let finger = 0; finger < 4; finger++) {
+          const length = 0.085 - Math.abs(1.5 - finger) * 0.009;
+          const segment = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, length, 3, 6), handMaterial);
+          segment.position.set((finger - 1.5) * 0.027, 0.145 + length * 0.35, 0);
+          hand.add(segment);
+        }
+        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.075, 3, 6), handMaterial);
+        thumb.position.set(isLeft ? -0.075 : 0.075, 0.005, 0);
+        thumb.rotation.z = isLeft ? -0.65 : 0.65;
+        hand.add(thumb);
+        return hand;
+      };
+      const leftHandModel = makeSimpleHand(true);
+      const rightHandModel = makeSimpleHand(false);
+      leftController.add(leftHandModel);
+      rightController.add(rightHandModel);
+      leftHandModel.position.set(0, -0.025, -0.035);
+      rightHandModel.position.set(0, -0.025, -0.035);
+
       // Two light wooden drumsticks are attached to the controller grips.
       const stickMaterial = new THREE.MeshStandardMaterial({ color: 0xc99552, roughness: 0.58 });
       const makeDrumstick = () => {
