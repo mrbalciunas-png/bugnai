@@ -10,7 +10,18 @@ export default function VRShooter() {
 
   useEffect(() => {
     let renderer: any;
-    let cleanup = () => {};
+    const arButton = document.createElement("button");
+    arButton.textContent = "SCENA KRAUNAMA...";
+    arButton.disabled = true;
+    Object.assign(arButton.style, {
+      position: "fixed", left: "50%", bottom: "28px", transform: "translateX(-50%)",
+      padding: "15px 28px", border: "0", borderRadius: "999px",
+      background: "#16a34a", color: "white", font: "800 16px system-ui",
+      boxShadow: "0 8px 30px #0006", cursor: "pointer", zIndex: "2147483647",
+      touchAction: "manipulation", minWidth: "180px", opacity: "0.8"
+    });
+    document.body.appendChild(arButton);
+    let cleanup = () => { arButton.remove(); };
     let active = true;
 
     const start = async () => {
@@ -868,15 +879,6 @@ export default function VRShooter() {
       };
       window.addEventListener("resize", onResize);
 
-      const arButton = document.createElement("button");
-      arButton.textContent = "START VR";
-      Object.assign(arButton.style, {
-        position: "fixed", left: "50%", bottom: "28px", transform: "translateX(-50%)",
-        padding: "15px 28px", border: "0", borderRadius: "999px",
-        background: "#16a34a", color: "white", font: "800 16px system-ui",
-        boxShadow: "0 8px 30px #0006", cursor: "pointer", zIndex: "2147483647", touchAction: "manipulation", minWidth: "180px"
-      });
-
       const spawnButton = document.createElement("button");
       spawnButton.textContent = "＋ SPAWN STICK MAN";
       Object.assign(spawnButton.style, {
@@ -1072,8 +1074,10 @@ export default function VRShooter() {
         }
       });
 
-      // Keep the VR entry button outside the clipped WebGL host so it remains visible in Quest Browser.
-      document.body.appendChild(arButton);
+      // The button was added before Three.js loaded; enable it when the scene is ready.
+      arButton.textContent = "START VR";
+      arButton.disabled = false;
+      arButton.style.opacity = "1";
       host.appendChild(spawnButton);
       host.appendChild(toolPanel);
       setArReady(true);
@@ -1303,7 +1307,10 @@ export default function VRShooter() {
 
     start().catch((error) => {
       console.error(error);
-      setStatus("Nepavyko paruošti AR scenos.");
+      arButton.textContent = "KLAIDA – PERKRAUK PUSLAPĮ";
+      arButton.disabled = true;
+      arButton.style.background = "#b91c1c";
+      setStatus("Nepavyko paruošti 3D scenos. Atidaryk konsolę ir patikrink klaidą.");
     });
 
     return () => {
