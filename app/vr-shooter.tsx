@@ -512,7 +512,7 @@ export default function VRShooter() {
         room.add(ceilingLight);
         // Dining corner and kitchen counter make the larger room read as a home.
         const woodTop = new THREE.MeshStandardMaterial({ color: 0xb77b49, roughness: 0.78 });
-        const cabinetMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d7, roughness: 0.88 });
+
         const diningTable = new THREE.Group();
         const diningTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.10, 1.0), woodTop);
         diningTop.position.y = 0.78;
