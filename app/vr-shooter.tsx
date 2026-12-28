@@ -20,6 +20,10 @@ export default function VRShooter() {
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 30);
+      // A movable rig lets the left VR joystick walk around the virtual room.
+      const playerRig = new THREE.Group();
+      scene.add(playerRig);
+      playerRig.add(camera);
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -423,6 +427,27 @@ export default function VRShooter() {
           const session = renderer.xr.getSession();
           const referenceSpace = (renderer as any).userData?.arReferenceSpace;
           const controllers = (renderer as any).userData?.controllers || [];
+          // Meta Quest left thumbstick: move relative to the direction the headset faces.
+          if (session) {
+            const leftSource = Array.from(session.inputSources || []).find((source: any) => source.handedness === "left" && source.gamepad) as any;
+            const axes = leftSource?.gamepad?.axes || [];
+            const stickX = Math.abs(axes[2] ?? 0) > Math.abs(axes[0] ?? 0) ? (axes[2] ?? 0) : (axes[0] ?? 0);
+            const stickY = Math.abs(axes[3] ?? 0) > Math.abs(axes[1] ?? 0) ? (axes[3] ?? 0) : (axes[1] ?? 0);
+            const deadzone = 0.16;
+            let moveX = Math.abs(stickX) > deadzone ? stickX : 0;
+            let moveY = Math.abs(stickY) > deadzone ? stickY : 0;
+            const moveLength = Math.hypot(moveX, moveY);
+            if (moveLength > 1) { moveX /= moveLength; moveY /= moveLength; }
+            if (moveX !== 0 || moveY !== 0) {
+              camera.getWorldDirection(cameraForward);
+              cameraForward.y = 0;
+              cameraForward.normalize();
+              cameraRight.set(-cameraForward.z, 0, cameraForward.x);
+              const walkSpeed = 2.2;
+              playerRig.position.addScaledVector(cameraRight, moveX * walkSpeed * dt);
+              playerRig.position.addScaledVector(cameraForward, -moveY * walkSpeed * dt);
+            }
+          }
           controllers.forEach((controller: any) => {
             const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
             previousControllerPositions.set(controller, position);
