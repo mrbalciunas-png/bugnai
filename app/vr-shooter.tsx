@@ -55,11 +55,11 @@ export default function VRShooter() {
       const cameraForward = new THREE.Vector3();
 
       // First-person avatar: the headset is the head, this is the visible body.
-      playerRig.position.y = 0.5;
+      playerRig.position.y = 0.1;
       const avatarBody = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.82 });
       const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263448, roughness: 0.9 });
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99a70, roughness: 0.8 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99a70, roughness: 0.8, depthTest: false });
       const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.48, 5, 12), bodyMat);
       torso.position.set(0, 1.02, 0);
       avatarBody.add(torso);
@@ -75,9 +75,10 @@ export default function VRShooter() {
         avatarBody.add(shoulder);
       }
       playerRig.add(avatarBody);
-      const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.8 });
+      const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.8, depthTest: false });
       const armMeshes = [-1, 1].map(() => {
         const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1, 10), armMaterial);
+        arm.renderOrder = 20;
         scene.add(arm);
         return arm;
       });
@@ -95,6 +96,7 @@ export default function VRShooter() {
       };
       const makeControllerHand = () => {
         const hand = new THREE.Group();
+        hand.renderOrder = 21;
         const palm = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.12, 0.07), skinMat);
         hand.add(palm);
         for (let i = 0; i < 4; i++) {
@@ -183,7 +185,7 @@ export default function VRShooter() {
       const makeRoom = (origin: any, right: any, forward: any) => {
         const room = new THREE.Group();
         room.position.copy(origin);
-        const wallMat = new THREE.MeshStandardMaterial({ color: 0x26394f, roughness: 0.94, side: THREE.DoubleSide });
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x26394f, roughness: 0.94, side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false });
         const edgeMat = new THREE.LineBasicMaterial({ color: 0x58c9ff, transparent: true, opacity: 0.9 });
         const floorMat = new THREE.MeshStandardMaterial({ color: 0x35485d, roughness: 0.92 });
         const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), floorMat);
