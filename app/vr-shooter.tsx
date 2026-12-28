@@ -54,27 +54,7 @@ export default function VRShooter() {
       const cameraRight = new THREE.Vector3();
       const cameraForward = new THREE.Vector3();
 
-      // First-person avatar: the headset is the head, this is the visible body.
-      playerRig.position.y = 0; // Keep the headset at its real local-floor height; never lower the camera to resize the avatar.
-      const avatarBody = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.82 });
-      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263448, roughness: 0.9 });
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99a70, roughness: 0.8, depthTest: false });
-      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.48, 5, 12), bodyMat);
-      torso.position.set(0, 1.02, 0);
-      avatarBody.add(torso);
-      const hips = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.22), pantsMat);
-      hips.position.set(0, 0.66, 0);
-      avatarBody.add(hips);
-      for (const side of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.48, 4, 10), pantsMat);
-        leg.position.set(side * 0.105, 0.30, 0);
-        avatarBody.add(leg);
-        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), bodyMat);
-        shoulder.position.set(side * 0.27, 1.28, 0);
-        avatarBody.add(shoulder);
-      }
-      playerRig.add(avatarBody);
+      // Only show tracked arms and hands; no torso, legs, or shoulders.
       const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.8, depthTest: false });
       const armMeshes = [-1, 1].map(() => {
         const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1, 10), armMaterial);
@@ -82,25 +62,23 @@ export default function VRShooter() {
         scene.add(arm);
         return arm;
       });
-      const updateAvatarArms = (controllers: any[]) => {
-        // WebXR controller index 0/1 is not guaranteed to mean left/right.
-        // Resolve each arm from the controller's actual handedness instead.
-        const leftController = controllers.find((controller: any) => controller.userData.handedness === "left");
-        const rightController = controllers.find((controller: any) => controller.userData.handedness === "right");
-        const paired = [{ side: -1, controller: leftController, index: 0 }, { side: 1, controller: rightController, index: 1 }];
-        paired.forEach(({ side, controller, index }) => {
-          if (!controller) {
+      const updateAvatarArms = (grips: any[]) => {
+        const leftGrip = grips.find((grip: any) => grip.userData.handedness === "left");
+        const rightGrip = grips.find((grip: any) => grip.userData.handedness === "right");
+        const paired = [{ side: -1, grip: leftGrip, index: 0 }, { side: 1, grip: rightGrip, index: 1 }];
+        paired.forEach(({ side, grip, index }) => {
+          if (!grip) {
             armMeshes[index].visible = false;
             return;
           }
           armMeshes[index].visible = true;
-          controller.updateWorldMatrix(true, false);
-          const shoulder = playerRig.localToWorld(new THREE.Vector3(side * 0.27, 1.28, 0));
-          const hand = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
+          grip.updateWorldMatrix(true, false);
+          const shoulder = camera.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(side * 0.22, -0.22, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())));
+          const hand = new THREE.Vector3().setFromMatrixPosition(grip.matrixWorld);
           const delta = hand.clone().sub(shoulder);
           armMeshes[index].position.copy(shoulder).add(hand).multiplyScalar(0.5);
           armMeshes[index].quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.clone().normalize());
-          armMeshes[index].scale.y = Math.max(0.15, delta.length());
+          armMeshes[index].scale.y = Math.max(0.08, delta.length());
         });
       };
       const makeControllerHand = () => {
@@ -417,19 +395,23 @@ export default function VRShooter() {
           await renderer.xr.setSession(session);
           const refSpace = await session.requestReferenceSpace("local-floor");
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
-          controllers.forEach((controller: any) => {
-            scene.add(controller);
-            controller.addEventListener("connected", (event: any) => {
-              controller.userData.handedness = event.data?.handedness || "none";
-              const hand = controller.children.find((child: any) => child.userData.isControllerHand);
-              if (hand) hand.scale.x = controller.userData.handedness === "left" ? -1 : 1;
+          const grips = [renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)];
+          grips.forEach((grip: any) => {
+            scene.add(grip);
+            grip.userData.handedness = "none";
+            grip.addEventListener("connected", (event: any) => {
+              grip.userData.handedness = event.data?.handedness || "none";
             });
-            controller.addEventListener("disconnected", () => {
-              controller.userData.handedness = "none";
+            grip.addEventListener("disconnected", () => {
+              grip.userData.handedness = "none";
             });
             const controllerHand = makeControllerHand();
             controllerHand.userData.isControllerHand = true;
-            controller.add(controllerHand);
+            grip.add(controllerHand);
+          });
+          controllers.forEach((controller: any) => {
+            scene.add(controller);
+
             controller.addEventListener("selectstart", () => {
               tempMatrix.identity().extractRotation(controller.matrixWorld);
               raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
@@ -473,7 +455,7 @@ export default function VRShooter() {
               setStatus("Mesk į aptiktą stalą ar kitą paviršių!");
             });
           });
-          (renderer as any).userData = { arReferenceSpace: refSpace, controllers };
+          (renderer as any).userData = { arReferenceSpace: refSpace, controllers, grips };
           spawnButton.style.display = "block";
           toolPanel.style.display = "flex";
           arButton.style.display = "none";
@@ -506,6 +488,7 @@ export default function VRShooter() {
           const session = renderer.xr.getSession();
           const referenceSpace = (renderer as any).userData?.arReferenceSpace;
           const controllers = (renderer as any).userData?.controllers || [];
+          const grips = (renderer as any).userData?.grips || [];
           // Meta Quest left thumbstick: move relative to the direction the headset faces.
           if (session) {
             const leftSource = Array.from(session.inputSources || []).find((source: any) => source.handedness === "left" && source.gamepad) as any;
@@ -528,7 +511,8 @@ export default function VRShooter() {
             }
           }
           controllers.forEach((controller: any) => controller.updateWorldMatrix(true, true));
-          updateAvatarArms(controllers);
+          grips.forEach((grip: any) => grip.updateWorldMatrix(true, true));
+          updateAvatarArms(grips);
           controllers.forEach((controller: any) => {
             const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
             previousControllerPositions.set(controller, position);
