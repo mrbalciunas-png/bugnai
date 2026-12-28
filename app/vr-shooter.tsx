@@ -218,10 +218,11 @@ export default function VRShooter() {
       // Each drum has a wooden shell, metal rims and a taut playing head.
       const drumParts: any[] = [];
       const drumSpecs = [
-        { name: "BASS", x: 0, y: 0.78, z: -3.25, radius: 0.58, depth: 0.48, color: 0x6b3924, head: 0xf0e8d8, pitch: 82 },
-        { name: "SNARE", x: -1.05, y: 1.08, z: -3.05, radius: 0.38, depth: 0.24, color: 0x9b9b9b, head: 0xf5f0e5, pitch: 185 },
-        { name: "TOM", x: 0.95, y: 1.28, z: -3.18, radius: 0.42, depth: 0.34, color: 0x7b4329, head: 0xf3eadb, pitch: 125 },
-        { name: "FLOOR TOM", x: 1.48, y: 0.78, z: -3.45, radius: 0.48, depth: 0.48, color: 0x7b4329, head: 0xf3eadb, pitch: 105 },
+        // Low, horizontal drums arranged in a reachable semicircle about 2–2.5 m ahead.
+        { name: "BASS", x: 0, y: 0.48, z: 2.25, radius: 0.58, depth: 0.48, color: 0x6b3924, head: 0xf0e8d8, pitch: 82 },
+        { name: "SNARE", x: -0.92, y: 0.68, z: 1.72, radius: 0.38, depth: 0.24, color: 0x9b9b9b, head: 0xf5f0e5, pitch: 185 },
+        { name: "TOM", x: 0.05, y: 0.72, z: 1.48, radius: 0.42, depth: 0.34, color: 0x7b4329, head: 0xf3eadb, pitch: 125 },
+        { name: "FLOOR TOM", x: 1.02, y: 0.52, z: 1.82, radius: 0.48, depth: 0.48, color: 0x7b4329, head: 0xf3eadb, pitch: 105 },
       ];
       const chrome = new THREE.MeshStandardMaterial({ color: 0xb9c2c9, metalness: 0.82, roughness: 0.25 });
       drumSpecs.forEach((spec) => {
@@ -230,17 +231,19 @@ export default function VRShooter() {
           new THREE.CylinderGeometry(spec.radius, spec.radius, spec.depth, 32, 1, true),
           new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.42, metalness: 0.18 })
         );
-        shell.rotation.x = Math.PI / 2;
+        // Cylinder axis stays vertical: the drum lies flat on the ground.
         group.add(shell);
         const head = new THREE.Mesh(
           new THREE.CircleGeometry(spec.radius * 0.94, 32),
           new THREE.MeshStandardMaterial({ color: spec.head, roughness: 0.88, side: THREE.DoubleSide })
         );
-        head.position.z = spec.depth / 2 + 0.008;
+        head.rotation.x = -Math.PI / 2;
+        head.position.y = spec.depth / 2 + 0.008;
         group.add(head);
         for (const zSide of [-spec.depth / 2, spec.depth / 2]) {
           const rim = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * 0.98, 0.025, 8, 32), chrome);
-          rim.position.z = zSide;
+          rim.rotation.x = -Math.PI / 2;
+          rim.position.y = zSide;
           group.add(rim);
         }
         // Short chrome legs keep the floor tom and bass drum standing naturally.
@@ -248,7 +251,9 @@ export default function VRShooter() {
           for (let leg = 0; leg < 3; leg++) {
             const a = leg * Math.PI * 2 / 3;
             const support = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.55, 8), chrome);
-            support.position.set(Math.cos(a) * spec.radius * 0.78, -0.42, 0);
+            support.position.set(Math.cos(a) * spec.radius * 0.78, -0.22, Math.sin(a) * spec.radius * 0.78);
+            support.rotation.z = Math.cos(a) * 0.18;
+            support.rotation.x = Math.sin(a) * 0.18;
             group.add(support);
           }
         }
@@ -266,18 +271,26 @@ export default function VRShooter() {
       const handMaterial = new THREE.MeshStandardMaterial({ color: 0xd9a078, roughness: 0.85 });
       const makeSimpleHand = (isLeft: boolean) => {
         const hand = new THREE.Group();
-        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.16, 0.035), handMaterial);
-        palm.position.y = 0.035;
+        // Compact palm and curled fingers wrap around the controller instead of
+        // looking like a flat upright cartoon hand.
+        const palm = new THREE.Mesh(new THREE.SphereGeometry(0.066, 14, 12), handMaterial);
+        palm.scale.set(0.82, 1.05, 0.72);
+        palm.position.set(0, -0.015, 0.015);
         hand.add(palm);
         for (let finger = 0; finger < 4; finger++) {
-          const length = 0.085 - Math.abs(1.5 - finger) * 0.009;
-          const segment = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, length, 3, 6), handMaterial);
-          segment.position.set((finger - 1.5) * 0.027, 0.145 + length * 0.35, 0);
-          hand.add(segment);
+          const x = (finger - 1.5) * 0.026;
+          const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.052, 3, 6), handMaterial);
+          upper.rotation.x = Math.PI / 2;
+          upper.position.set(x, -0.045, -0.055);
+          hand.add(upper);
+          const curled = new THREE.Mesh(new THREE.CapsuleGeometry(0.010, 0.038, 3, 6), handMaterial);
+          curled.rotation.x = Math.PI / 2 - 0.45;
+          curled.position.set(x, -0.065, -0.092);
+          hand.add(curled);
         }
-        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.075, 3, 6), handMaterial);
-        thumb.position.set(isLeft ? -0.075 : 0.075, 0.005, 0);
-        thumb.rotation.z = isLeft ? -0.65 : 0.65;
+        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.062, 3, 6), handMaterial);
+        thumb.position.set(isLeft ? -0.067 : 0.067, -0.018, -0.035);
+        thumb.rotation.set(0.7, 0, isLeft ? -0.85 : 0.85);
         hand.add(thumb);
         return hand;
       };
@@ -285,8 +298,8 @@ export default function VRShooter() {
       const rightHandModel = makeSimpleHand(false);
       leftController.add(leftHandModel);
       rightController.add(rightHandModel);
-      leftHandModel.position.set(0, -0.025, -0.035);
-      rightHandModel.position.set(0, -0.025, -0.035);
+      leftHandModel.position.set(0, -0.015, 0.025);
+      rightHandModel.position.set(0, -0.015, 0.025);
 
       // Two light wooden drumsticks are attached to the controller grips.
       const stickMaterial = new THREE.MeshStandardMaterial({ color: 0xc99552, roughness: 0.58 });
@@ -305,8 +318,8 @@ export default function VRShooter() {
       const rightStick = makeDrumstick();
       leftController.add(leftStick);
       rightController.add(rightStick);
-      leftStick.position.set(0, -0.045, -0.02);
-      rightStick.position.set(0, -0.045, -0.02);
+      leftStick.position.set(0, -0.015, -0.075);
+      rightStick.position.set(0, -0.015, -0.075);
       // WebAudio synthesizes punchy acoustic-style kick, snare and tom hits locally.
       let audioContext: AudioContext | null = null;
       const playDrumSound = (pitch: number, kind: string) => {
