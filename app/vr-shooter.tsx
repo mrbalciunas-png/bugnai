@@ -211,105 +211,118 @@ export default function VRShooter() {
       host.appendChild(vrButton);
       setVrReady(true);
 
-      renderer.xr.addEventListener("sessionstart", () => setStatus("VR režimas įjungtas. Mėgaukis pasivaikščiojimu po pievą."));
+      renderer.xr.addEventListener("sessionstart", () => setStatus("VR režimas įjungtas. Paimk lazdeles ir grok būgnais!"));
       renderer.xr.addEventListener("sessionend", () => setStatus("VR režimas išjungtas. Gali vėl paspausti „Enter VR“."));
 
-      // A cube falls from the sky every five seconds and rests on the meadow.
-      // Smaller cubes are easier to grab with either Quest controller.
-      const cubeGeometry = new THREE.BoxGeometry(0.32, 0.32, 0.32);
-      const cubeColors = [
-        { name: "MĖLYNAS", color: 0x35a7ff, portal: 0x168cff },
-        { name: "ŽALIAS", color: 0x42df83, portal: 0x18c96b },
-        { name: "ROŽINIS", color: 0xff5ebc, portal: 0xf02c9b },
+      // A small classic drum kit stands in front of the player.
+      // Each drum has a wooden shell, metal rims and a taut playing head.
+      const drumParts: any[] = [];
+      const drumSpecs = [
+        { name: "BASS", x: 0, y: 0.78, z: -3.25, radius: 0.58, depth: 0.48, color: 0x6b3924, head: 0xf0e8d8, pitch: 82 },
+        { name: "SNARE", x: -1.05, y: 1.08, z: -3.05, radius: 0.38, depth: 0.24, color: 0x9b9b9b, head: 0xf5f0e5, pitch: 185 },
+        { name: "TOM", x: 0.95, y: 1.28, z: -3.18, radius: 0.42, depth: 0.34, color: 0x7b4329, head: 0xf3eadb, pitch: 125 },
+        { name: "FLOOR TOM", x: 1.48, y: 0.78, z: -3.45, radius: 0.48, depth: 0.48, color: 0x7b4329, head: 0xf3eadb, pitch: 105 },
       ];
-      const fallingCubes: any[] = [];
-      let nextColor = 0;
-      const portals: any[] = [];
-      cubeColors.forEach((entry, index) => {
+      const chrome = new THREE.MeshStandardMaterial({ color: 0xb9c2c9, metalness: 0.82, roughness: 0.25 });
+      drumSpecs.forEach((spec) => {
         const group = new THREE.Group();
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(1.05, 0.13, 12, 40),
-          new THREE.MeshStandardMaterial({ color: entry.portal, emissive: entry.portal, emissiveIntensity: 1.1, roughness: 0.35 })
+        const shell = new THREE.Mesh(
+          new THREE.CylinderGeometry(spec.radius, spec.radius, spec.depth, 32, 1, true),
+          new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.42, metalness: 0.18 })
         );
-        group.add(ring);
-        const inner = new THREE.Mesh(
-          new THREE.CircleGeometry(0.91, 40),
-          new THREE.MeshBasicMaterial({ color: entry.portal, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+        shell.rotation.x = Math.PI / 2;
+        group.add(shell);
+        const head = new THREE.Mesh(
+          new THREE.CircleGeometry(spec.radius * 0.94, 32),
+          new THREE.MeshStandardMaterial({ color: spec.head, roughness: 0.88, side: THREE.DoubleSide })
         );
-        group.add(inner);
-        group.position.set((index - 1) * 3.2, 1.55, -13);
+        head.position.z = spec.depth / 2 + 0.008;
+        group.add(head);
+        for (const zSide of [-spec.depth / 2, spec.depth / 2]) {
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * 0.98, 0.025, 8, 32), chrome);
+          rim.position.z = zSide;
+          group.add(rim);
+        }
+        // Short chrome legs keep the floor tom and bass drum standing naturally.
+        if (spec.name === "FLOOR TOM" || spec.name === "BASS") {
+          for (let leg = 0; leg < 3; leg++) {
+            const a = leg * Math.PI * 2 / 3;
+            const support = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.55, 8), chrome);
+            support.position.set(Math.cos(a) * spec.radius * 0.78, -0.42, 0);
+            group.add(support);
+          }
+        }
+        group.position.set(spec.x, spec.y, spec.z);
         scene.add(group);
-        portals.push({ group, ring, color: entry.color, name: entry.name, radius: 1.12 });
+        drumParts.push({ group, head, spec, lastHit: 0 });
       });
-      // Controller grip poses hold the hand models; target-ray controllers provide grab/release events.
-      const leftController = renderer.xr.getControllerGrip(0);
-      const rightController = renderer.xr.getControllerGrip(1);
-      const leftRay = renderer.xr.getController(0);
-      const rightRay = renderer.xr.getController(1);
-      scene.add(leftController, rightController, leftRay, rightRay);
-      const handMaterial = new THREE.MeshStandardMaterial({ color: 0xd9a078, roughness: 0.85 });
-      const makeSimpleHand = (isLeft: boolean) => {
-        const hand = new THREE.Group();
-        // One continuous hand silhouette: wrist, palm, four fingers and side thumb.
-        // This avoids the disconnected "fingers sitting on top of knuckles" look.
-        const outline = new THREE.Shape();
-        const mirror = isLeft ? 1 : -1;
-        outline.moveTo(-0.043, -0.105);
-        outline.quadraticCurveTo(-0.052, -0.055, -0.060, 0.005);
-        outline.quadraticCurveTo(-0.064, 0.035, -0.087, 0.065);
-        outline.quadraticCurveTo(-0.102, 0.085, -0.092, 0.105);
-        outline.quadraticCurveTo(-0.081, 0.123, -0.065, 0.110);
-        outline.lineTo(-0.040, 0.078);
-        outline.lineTo(-0.038, 0.205);
-        outline.quadraticCurveTo(-0.037, 0.229, -0.022, 0.230);
-        outline.quadraticCurveTo(-0.006, 0.230, -0.005, 0.207);
-        outline.lineTo(0.000, 0.245);
-        outline.quadraticCurveTo(0.003, 0.264, 0.018, 0.262);
-        outline.quadraticCurveTo(0.033, 0.260, 0.032, 0.239);
-        outline.lineTo(0.035, 0.207);
-        outline.lineTo(0.041, 0.225);
-        outline.quadraticCurveTo(0.047, 0.243, 0.061, 0.238);
-        outline.quadraticCurveTo(0.075, 0.233, 0.069, 0.211);
-        outline.lineTo(0.061, 0.177);
-        outline.lineTo(0.069, 0.190);
-        outline.quadraticCurveTo(0.080, 0.204, 0.092, 0.194);
-        outline.quadraticCurveTo(0.104, 0.184, 0.093, 0.164);
-        outline.lineTo(0.067, 0.105);
-        outline.quadraticCurveTo(0.063, 0.080, 0.057, 0.055);
-        outline.quadraticCurveTo(0.054, 0.025, 0.047, -0.005);
-        outline.lineTo(0.043, -0.105);
-        outline.quadraticCurveTo(0, -0.122, -0.043, -0.105);
-        const handGeometry = new THREE.ExtrudeGeometry(outline, {
-          depth: 0.025,
-          bevelEnabled: true,
-          bevelSegments: 3,
-          steps: 1,
-          bevelSize: 0.006,
-          bevelThickness: 0.005,
-          curveSegments: 8,
-        });
-        const handMesh = new THREE.Mesh(handGeometry, handMaterial);
-        // Shape's vertical axis becomes the controller's forward direction.
-        handMesh.rotation.x = -Math.PI / 2;
-        // Mirror only across the palm width; never flip the fingers toward the wrist.
-        handMesh.scale.x = isLeft ? 1 : -1;
-        hand.add(handMesh);
 
-        return hand;
+      // Two light wooden drumsticks are attached to the controller grips.
+      const stickMaterial = new THREE.MeshStandardMaterial({ color: 0xc99552, roughness: 0.58 });
+      const makeDrumstick = () => {
+        const stick = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.48, 10), stickMaterial);
+        shaft.rotation.x = Math.PI / 2;
+        shaft.position.z = -0.22;
+        stick.add(shaft);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe7c58c, roughness: 0.5 }));
+        tip.position.z = -0.465;
+        stick.add(tip);
+        return stick;
       };
-      // Quest grip index ordering can differ across runtimes; swap the mirrored
-      // hand meshes so each controller shows the matching anatomical hand.
-      const leftHandModel = makeSimpleHand(false);
-      const rightHandModel = makeSimpleHand(true);
-      leftController.add(leftHandModel);
-      rightController.add(rightHandModel);
-      leftHandModel.position.set(0, -0.025, -0.035);
-      rightHandModel.position.set(0, -0.025, -0.035);
-      const playerPosition = new THREE.Vector3();
-      const leftHandPosition = new THREE.Vector3();
-      const rightHandPosition = new THREE.Vector3();
-      let caughtCubes = 0;
-      // A real 3D scoreboard is required: ordinary HTML overlays are not visible in immersive WebXR.
+      const leftStick = makeDrumstick();
+      const rightStick = makeDrumstick();
+      leftController.add(leftStick);
+      rightController.add(rightStick);
+      leftStick.position.set(0, -0.045, -0.02);
+      rightStick.position.set(0, -0.045, -0.02);
+      // WebAudio synthesizes punchy acoustic-style kick, snare and tom hits locally.
+      let audioContext: AudioContext | null = null;
+      const playDrumSound = (pitch: number, kind: string) => {
+        try {
+          const AudioCtor = window.AudioContext || (window as any).webkitAudioContext;
+          if (!AudioCtor) return;
+          if (!audioContext) audioContext = new AudioCtor();
+          if (audioContext.state === "suspended") void audioContext.resume();
+          const ctx = audioContext;
+          const now = ctx.currentTime;
+          const gain = ctx.createGain();
+          gain.connect(ctx.destination);
+          gain.gain.setValueAtTime(kind === "SNARE" ? 0.32 : 0.42, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + (kind === "SNARE" ? 0.19 : 0.32));
+          const osc = ctx.createOscillator();
+          osc.type = kind === "SNARE" ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(pitch * (kind === "BASS" ? 1.8 : 1.35), now);
+          osc.frequency.exponentialRampToValueAtTime(pitch, now + 0.045);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(38, pitch * 0.72), now + 0.28);
+          osc.connect(gain);
+          osc.start(now);
+          osc.stop(now + 0.34);
+          if (kind === "SNARE") {
+            const length = Math.floor(ctx.sampleRate * 0.16);
+            const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+            const noise = ctx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = ctx.createBiquadFilter();
+            filter.type = "highpass";
+            filter.frequency.value = 1400;
+            const snap = ctx.createGain();
+            snap.gain.setValueAtTime(0.22, now);
+            snap.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            noise.connect(filter);
+            filter.connect(snap);
+            snap.connect(ctx.destination);
+            noise.start(now);
+          }
+        } catch (error) {
+          console.warn("Drum audio unavailable:", error);
+        }
+      };
+      const stickTips = [new THREE.Vector3(), new THREE.Vector3()];
+      const stickPrevious = [new THREE.Vector3(), new THREE.Vector3()];
+      const stickSpeed = [0, 0];
       let scoreValue = 0;
       let hitValue = 0;
       let missValue = 0;
@@ -341,105 +354,27 @@ export default function VRShooter() {
         scoreContext.textAlign = "center";
         scoreContext.fillStyle = "#67e8f9";
         scoreContext.font = "bold 42px Arial";
-        scoreContext.fillText("TAŠKAI", 384, 65);
+        scoreContext.fillText("BUGNAI · SMŪGIAI", 384, 65);
         scoreContext.fillStyle = "#ffffff";
         scoreContext.font = "bold 118px Arial";
         scoreContext.fillText(String(scoreValue), 384, 190);
         scoreContext.font = "bold 29px Arial";
         scoreContext.fillStyle = "#4ade80";
-        scoreContext.fillText("PATAIKYMAI: " + hitValue, 230, 290);
-        scoreContext.fillStyle = "#fb7185";
-        scoreContext.fillText("NEPATAIKYMAI: " + missValue, 540, 290);
+        scoreContext.fillText("SMŪGIAI: " + hitValue, 384, 290);
         scoreTexture.needsUpdate = true;
       };
-      const changeScore = (points: number, hit: boolean) => {
-        scoreValue = Math.max(0, scoreValue + points);
-        if (hit) hitValue++;
-        else missValue++;
+      const registerDrumHit = (drum: any) => {
+        scoreValue += 10;
+        hitValue++;
         setScore(scoreValue);
         setHits(hitValue);
-        setMisses(missValue);
         drawScoreBoard();
+        playDrumSound(drum.spec.pitch, drum.spec.name);
+        setStatus("BUM! " + drum.spec.name + " · +10 taškų");
+        drum.head.material.color.setHex(0xffd98a);
+        window.setTimeout(() => drum.head.material.color.setHex(0xf3eadb), 90);
       };
       drawScoreBoard();
-
-      const spawnCube = () => {
-        const xrCamera = renderer.xr.getCamera(camera);
-        xrCamera.getWorldPosition(playerPosition);
-        const entry = cubeColors[nextColor % cubeColors.length];
-        nextColor++;
-        const cube = new THREE.Mesh(cubeGeometry, new THREE.MeshStandardMaterial({
-          color: entry.color, roughness: 0.55, metalness: 0.08, emissive: entry.color, emissiveIntensity: 0.12
-        }));
-        cube.userData.colorName = entry.name;
-        cube.userData.colorValue = entry.color;
-        cube.userData.held = false;
-        cube.userData.thrown = false;
-        cube.userData.velocity = new THREE.Vector3();
-        // Spawn above the player; each cube has a color matching one portal.
-        cube.position.set(playerPosition.x, playerPosition.y + 5.5, playerPosition.z);
-        cube.rotation.set(Math.random() * 0.5, Math.random() * Math.PI, Math.random() * 0.5);
-        cube.userData.fallSpeed = 4.5 + Math.random() * 1.5;
-        cube.castShadow = true;
-        cube.receiveShadow = true;
-        cube.userData.targetX = playerPosition.x;
-        cube.userData.targetZ = playerPosition.z;
-        scene.add(cube);
-        fallingCubes.push(cube);
-      };
-      let heldCube: any = null;
-      let holdingController: any = null;
-      let lastHandPosition = new THREE.Vector3();
-      let handVelocity = new THREE.Vector3();
-      const grabFrom = (controller: any) => {
-        if (heldCube) return;
-        const handPos = new THREE.Vector3();
-        controller.getWorldPosition(handPos);
-        let nearest: any = null;
-        let nearestDistance = 0.72;
-        for (const cube of fallingCubes) {
-          if (cube.userData.held || cube.userData.scored) continue;
-          const d = cube.position.distanceTo(handPos);
-          if (d < nearestDistance) { nearest = cube; nearestDistance = d; }
-        }
-        if (!nearest) return;
-        heldCube = nearest;
-        holdingController = controller;
-        heldCube.userData.held = true;
-        heldCube.userData.thrown = false;
-        heldCube.userData.velocity.set(0, 0, 0);
-        controller.worldToLocal(heldCube.position.copy(heldCube.position));
-        controller.add(heldCube);
-        heldCube.position.set(0, 0, -0.22);
-        heldCube.rotation.set(0, 0, 0);
-        lastHandPosition.copy(handPos);
-        setStatus(`Laikai ${heldCube.userData.colorName} kubą. Mesk į tokios pat spalvos portalą!`);
-      };
-      const releaseHeld = () => {
-        if (!heldCube || !holdingController) return;
-        const worldPos = new THREE.Vector3();
-        holdingController.getWorldPosition(worldPos);
-        holdingController.remove(heldCube);
-        scene.add(heldCube);
-        heldCube.position.copy(worldPos);
-        heldCube.userData.held = false;
-        heldCube.userData.thrown = true;
-        heldCube.userData.velocity.copy(handVelocity).multiplyScalar(2.35);
-        if (heldCube.userData.velocity.length() > 13) heldCube.userData.velocity.setLength(13);
-        heldCube.userData.velocity.z -= 1.2;
-        heldCube.userData.spin = new THREE.Vector3(handVelocity.z * 0.35, handVelocity.x * 0.35, handVelocity.y * 0.2);
-        heldCube.userData.flightTime = 0;
-        heldCube = null;
-        holdingController = null;
-        setStatus("Kubas paleistas! Nusitaikyk į atitinkamos spalvos portalą.");
-      };
-      [leftRay, rightRay].forEach((controller) => {
-        controller.addEventListener("squeezestart", () => grabFrom(controller));
-        controller.addEventListener("squeezeend", releaseHeld);
-        controller.addEventListener("selectstart", () => grabFrom(controller));
-        controller.addEventListener("selectend", releaseHeld);
-      });
-      const cubeTimer = window.setInterval(spawnCube, 5000);
       const clock = new THREE.Clock();
       renderer.setAnimationLoop(() => {
         const delta = Math.min(clock.getDelta(), 0.05);
@@ -454,73 +389,34 @@ export default function VRShooter() {
           lastHandPosition.copy(currentHand);
         }
 
-        for (let i = fallingCubes.length - 1; i >= 0; i--) {
-          const cube = fallingCubes[i];
-          if (cube.userData.held) continue;
-          if (cube.userData.thrown) {
-            cube.userData.flightTime += delta;
-            cube.position.addScaledVector(cube.userData.velocity, delta);
-            cube.userData.velocity.y -= 9.81 * delta;
-            cube.userData.velocity.multiplyScalar(Math.max(0, 1 - 0.08 * delta));
-            cube.rotation.x += delta * (4 + (cube.userData.spin?.x || 0));
-            cube.rotation.y += delta * (3 + (cube.userData.spin?.y || 0));
-            cube.rotation.z += delta * (cube.userData.spin?.z || 0);
-            for (const portal of portals) {
-              const portalPos = portal.group.position;
-              const dx = cube.position.x - portalPos.x;
-              const dy = cube.position.y - portalPos.y;
-              const dz = cube.position.z - portalPos.z;
-              if (!cube.userData.scored && Math.abs(dz) < 0.32 && Math.hypot(dx, dy) < portal.radius) {
-                cube.userData.scored = true;
-                scene.remove(cube);
-                fallingCubes.splice(i, 1);
-                if (cube.userData.colorValue === portal.color) {
-                  changeScore(10, true);
-                  setStatus(`+10 taškų! ${portal.name} kubas pataikė į savo portalą!`);
-                } else {
-                  changeScore(-5, false);
-                  setStatus(`-5 taškai! ${cube.userData.colorName} kubas pateko į ne tą portalą.`);
-                }
-                break;
-              }
+        const sticks = [leftStick, rightStick];
+        sticks.forEach((stick, index) => {
+          stick.getWorldPosition(stickTips[index]);
+          const speed = stickTips[index].distanceTo(stickPrevious[index]) / Math.max(delta, 0.001);
+          stickSpeed[index] = speed;
+          stickPrevious[index].copy(stickTips[index]);
+          if (speed < 1.15) return;
+          for (const drum of drumParts) {
+            const headWorld = new THREE.Vector3();
+            drum.head.getWorldPosition(headWorld);
+            const localTip = drum.group.worldToLocal(stickTips[index].clone());
+            const withinHead = Math.hypot(localTip.x, localTip.y) < drum.spec.radius * 0.9;
+            if (withinHead && Math.abs(localTip.z - drum.spec.depth / 2) < 0.22 && performance.now() - drum.lastHit > 130) {
+              drum.lastHit = performance.now();
+              registerDrumHit(drum);
+              break;
             }
-            if (cube.userData.scored) continue;
-            if (cube.position.y < -2 || cube.position.z < -30 || cube.position.length() > 90 || cube.userData.flightTime > 8) {
-              scene.remove(cube);
-              fallingCubes.splice(i, 1);
-              if (!cube.userData.scored) {
-                changeScore(-3, false);
-                setStatus("-3 taškai! Kubas nepataikė į jokį portalą.");
-              }
-            }
-            continue;
           }
-          if (cube.position.y > 0.48) {
-            // Keep tracking the player so the cube really falls onto their current position.
-            const xrCamera = renderer.xr.getCamera(camera);
-            xrCamera.getWorldPosition(playerPosition);
-            cube.userData.targetX = playerPosition.x;
-            cube.userData.targetZ = playerPosition.z;
-            cube.position.x += (cube.userData.targetX - cube.position.x) * Math.min(1, delta * 2.5);
-            cube.position.z += (cube.userData.targetZ - cube.position.z) * Math.min(1, delta * 2.5);
-            cube.position.y = Math.max(0.48, cube.position.y - cube.userData.fallSpeed * delta);
-            cube.rotation.x += delta * 0.45;
-            cube.rotation.z += delta * 0.3;
-          }
-
-          // Cubes stay in the meadow until grabbed with the controller grip/trigger.
-
-        }
-        portals.forEach((portal, index) => {
-          portal.ring.rotation.z += delta * (index % 2 ? -0.35 : 0.35);
-          portal.ring.material.emissiveIntensity = 0.85 + Math.sin(clock.elapsedTime * 2.2 + index) * 0.25;
+        });
+        drumParts.forEach((drum) => {
+          const pulse = 1 + Math.sin(clock.elapsedTime * 1.8 + drum.spec.x) * 0.003;
+          drum.group.scale.set(pulse, pulse, pulse);
         });
         renderer.render(scene, camera);
       });
       animationStarted = true;
 
       cleanup = () => {
-        window.clearInterval(cubeTimer);
         [leftRay, rightRay].forEach((controller) => {
           controller.removeEventListener("squeezestart", () => grabFrom(controller));
           controller.removeEventListener("squeezeend", releaseHeld);
@@ -571,7 +467,7 @@ export default function VRShooter() {
       </div>
       <div className="pointer-events-none absolute bottom-24 left-1/2 w-[min(92vw,480px)] -translate-x-1/2 rounded-xl border border-white/10 bg-slate-950/75 px-4 py-3 text-center text-sm text-slate-200 backdrop-blur">
         {status}
-        <div className="mt-1 text-xs text-slate-400">Prieik prie kubo ir spausk pultelio griebimo mygtuką. Atleisk, kad mestum į tos pačios spalvos portalą.</div>
+        <div className="mt-1 text-xs text-slate-400">Priešais stovi būgnų komplektas. Mušk būgnus medinėmis lazdelėmis, laikydamas VR pultelius.</div>
       </div>
       {!vrReady && <div className="pointer-events-none absolute bottom-5 left-0 right-0 text-center text-xs text-slate-400">Kraunama VR scena…</div>}
     </main>
