@@ -832,7 +832,6 @@ export default function VRShooter() {
               const person = grabbed.get(controller);
               if (!person) return;
               scene.attach(person);
-              const current = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
               const measuredVelocity = controllerVelocities.get(controller) || new THREE.Vector3();
               person.userData.velocity = measuredVelocity.clone().multiplyScalar(1.35);
               if (person.userData.velocity.length() > 12) person.userData.velocity.setLength(12);
@@ -842,7 +841,7 @@ export default function VRShooter() {
               setStatus("Mesk į aptiktą stalą ar kitą paviršių!");
             });
           });
-          (renderer as any).userData = { arReferenceSpace: refSpace, controllers, grips, libraryMenu: grips[0]?.children?.find((child: any) => child.userData?.libraryMenu) || null, wasBPressed: false };
+          (renderer as any).userData = { arReferenceSpace: refSpace, controllers, grips, libraryMenu: grips[0]?.children?.find((child: any) => child.userData?.libraryMenu) || null, libraryMiddleFinger: leftHandModel.userData.middleFinger, wasBPressed: false };
           spawnButton.style.display = "block";
           toolPanel.style.display = "flex";
           arButton.style.display = "none";
@@ -969,37 +968,39 @@ export default function VRShooter() {
           velocity.y -= 3.8 * dt;
           person.position.addScaledVector(velocity, dt);
 
-          // Swept capsule collision: thrown props cannot tunnel through the humanoid.
+          // Swept capsule collision: test the entire prop path against the humanoid.
           if (props.includes(person)) {
             for (const humanoid of spawned) {
-              const propCenter = person.position.clone().add(new THREE.Vector3(0, 0.38, 0));
+              if (humanoid.userData.knockedOut) continue;
               const oldCenter = previousPosition.clone().add(new THREE.Vector3(0, 0.38, 0));
-              const bodyAxisStart = humanoid.position.clone().add(new THREE.Vector3(0, 0.16, 0));
-              const bodyAxisEnd = humanoid.position.clone().add(new THREE.Vector3(0, 1.34, 0));
-              const axis = bodyAxisEnd.clone().sub(bodyAxisStart);
-              const relativeStart = oldCenter.clone().sub(bodyAxisStart);
-              const relativeMove = propCenter.clone().sub(oldCenter);
-              const axisLengthSq = axis.lengthSq();
-              const tAxis = THREE.MathUtils.clamp(relativeStart.dot(axis) / axisLengthSq, 0, 1);
-              const closestStart = bodyAxisStart.clone().addScaledVector(axis, tAxis);
-              const relativeClosest = oldCenter.clone().sub(closestStart);
-              const moveLengthSq = relativeMove.lengthSq();
-              const tMove = moveLengthSq > 1e-8 ? THREE.MathUtils.clamp(-relativeClosest.dot(relativeMove) / moveLengthSq, 0, 1) : 0;
-              const sweptPoint = oldCenter.clone().addScaledVector(relativeMove, tMove);
-              const tBody = THREE.MathUtils.clamp(sweptPoint.clone().sub(bodyAxisStart).dot(axis) / axisLengthSq, 0, 1);
-              const closestBody = bodyAxisStart.clone().addScaledVector(axis, tBody);
+              const newCenter = person.position.clone().add(new THREE.Vector3(0, 0.38, 0));
+              const move = newCenter.clone().sub(oldCenter);
+              const bodyA = humanoid.position.clone().add(new THREE.Vector3(0, 0.18, 0));
+              const bodyB = humanoid.position.clone().add(new THREE.Vector3(0, 1.34, 0));
+              const body = bodyB.clone().sub(bodyA);
+              const offset = oldCenter.clone().sub(bodyA);
+              const aa = move.dot(move), bb = move.dot(body), cc = body.dot(body);
+              const dd = move.dot(offset), ee = body.dot(offset);
+              let tMove = aa > 1e-8 ? THREE.MathUtils.clamp((bb * ee - cc * dd) / Math.max(aa * cc - bb * bb, 1e-8), 0, 1) : 0;
+              let tBody = THREE.MathUtils.clamp((bb * tMove + ee) / Math.max(cc, 1e-8), 0, 1);
+              tMove = aa > 1e-8 ? THREE.MathUtils.clamp((bb * tBody - dd) / aa, 0, 1) : 0;
+              tBody = THREE.MathUtils.clamp((bb * tMove + ee) / Math.max(cc, 1e-8), 0, 1);
+              const sweptPoint = oldCenter.clone().addScaledVector(move, tMove);
+              const closestBody = bodyA.clone().addScaledVector(body, tBody);
               const separation = sweptPoint.clone().sub(closestBody);
-              const hitRadius = person.userData.kind === "bat" ? 0.19 : 0.22;
-              if (separation.length() < hitRadius + 0.25) {
-                const normal = separation.lengthSq() > 1e-6 ? separation.normalize() : new THREE.Vector3(1, 0, 0);
-                person.position.copy(previousPosition).addScaledVector(normal, 0.025);
-                velocity.reflect(normal).multiplyScalar(0.42);
+              const propRadius = person.userData.kind === "bat" || person.userData.kind === "hammer" ? 0.20 : 0.23;
+              const minDistance = propRadius + 0.22;
+              if (separation.length() < minDistance) {
+                const normal = separation.lengthSq() > 1e-7 ? separation.normalize() : new THREE.Vector3(1, 0, 0);
+                person.position.copy(previousPosition).addScaledVector(move, Math.max(0, tMove - 0.035));
+                person.position.addScaledVector(normal, minDistance + 0.015);
+                const incoming = velocity.dot(normal);
+                if (incoming < 0) velocity.addScaledVector(normal, -1.55 * incoming);
+                velocity.multiplyScalar(0.38);
                 playImpactSound(velocity.length());
                 makeSplatter(closestBody.clone());
-                const impactSpeed = Math.max(0, velocity.length());
-                const damage = Math.min(40, Math.max(5, Math.round(impactSpeed * 12)));
+                const damage = Math.min(40, Math.max(5, Math.round(Math.abs(incoming) * 12)));
                 damageHumanoid(humanoid, closestBody.clone(), damage);
-                humanoid.userData.lastImpact = performance.now();
                 break;
               }
             }
