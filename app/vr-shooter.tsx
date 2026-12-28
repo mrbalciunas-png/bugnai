@@ -42,6 +42,9 @@ export default function VRShooter() {
       let floorY = 0;
       let detectedSurfacePlanes: any[] = [];
       const raycaster = new THREE.Raycaster();
+      let activeTool = 'grab';
+      let paintColor = '#ff3b8d';
+      const paintedMeshes = new WeakSet<any>();
       const tempMatrix = new THREE.Matrix4();
       const cameraRight = new THREE.Vector3();
       const cameraForward = new THREE.Vector3();
@@ -137,6 +140,21 @@ export default function VRShooter() {
         setStatus("Stick man šalia tavęs! Nukreipk pultelį į jį ir spausk gaiduką, kad paimtum.");
       };
 
+      const paintMesh = (mesh: any, color: string) => {
+        if (!paintedMeshes.has(mesh)) {
+          mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m: any) => m.clone()) : mesh.material.clone();
+          paintedMeshes.add(mesh);
+        }
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material: any) => {
+          if (material.color) material.color.set(color);
+          if (material.emissive) {
+            material.emissive.set(color);
+            material.emissiveIntensity = activeTool === "spray" ? 0.12 : 0.04;
+          }
+        });
+      };
+
       const makeSplatter = (origin: any) => {
         // Stylized red particle splash (arcade effect, not realistic gore).
         const material = new THREE.MeshBasicMaterial({ color: 0xd7193f });
@@ -173,6 +191,43 @@ export default function VRShooter() {
         cursor: "pointer", zIndex: "30", display: "none"
       });
       spawnButton.addEventListener("click", spawnAtCurrentHit);
+      const toolPanel = document.createElement("div");
+      Object.assign(toolPanel.style, {
+        position: "fixed", left: "50%", bottom: "150px", transform: "translateX(-50%)",
+        display: "none", gap: "8px", padding: "10px", borderRadius: "18px",
+        background: "#101827ee", border: "1px solid #ffffff44", zIndex: "40",
+        alignItems: "center", font: "700 12px system-ui", color: "white"
+      });
+      const toolButtons: HTMLButtonElement[] = [];
+      const addTool = (label: string, value: string) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        Object.assign(button.style, {
+          padding: "10px 12px", borderRadius: "12px", border: "1px solid #ffffff55",
+          background: value === activeTool ? "#16a34a" : "#263449", color: "white",
+          font: "700 12px system-ui", cursor: "pointer"
+        });
+        button.addEventListener("click", () => {
+          activeTool = value;
+          toolButtons.forEach((b) => b.style.background = b === button ? "#16a34a" : "#263449");
+          setStatus(value === "grab" ? "Rankos režimas: gaiduku paimk ir mesk veikėją." : "Nukreipk pultelį į veikėją ir spausk gaiduką, kad dažytum.");
+        });
+        toolButtons.push(button);
+        toolPanel.appendChild(button);
+      };
+      addTool("✋ RANKA", "grab");
+      addTool("🖌 TEPTUKAS", "brush");
+      addTool("💨 PURŠKIKLIS", "spray");
+      addTool("🧽 VOLELIS", "roller");
+      const colorPicker = document.createElement("input");
+      colorPicker.type = "color";
+      colorPicker.value = paintColor;
+      colorPicker.title = "Dažų spalva";
+      Object.assign(colorPicker.style, { width: "34px", height: "34px", border: "0", background: "transparent", cursor: "pointer" });
+      colorPicker.addEventListener("input", () => { paintColor = colorPicker.value; });
+      toolPanel.appendChild(colorPicker);
+
+
       arButton.addEventListener("click", async () => {
         const xr = (navigator as any).xr;
         if (!xr) {
@@ -204,6 +259,19 @@ export default function VRShooter() {
               const meshes: any[] = [];
               spawned.forEach((person) => person.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
               const intersections = raycaster.intersectObjects(meshes, false);
+              if (intersections.length && activeTool !== "grab") {
+                const hit = intersections[0];
+                if (activeTool === "brush") {
+                  paintMesh(hit.object, paintColor);
+                } else {
+                  const radius = activeTool === "spray" ? 0.34 : 0.22;
+                  meshes.forEach((mesh: any) => {
+                    if (mesh.getWorldPosition(new THREE.Vector3()).distanceTo(hit.point) <= radius) paintMesh(mesh, paintColor);
+                  });
+                }
+                setStatus(activeTool === "spray" ? "Purški dažus!" : activeTool === "roller" ? "Dažai voleliu užtepti!" : "Nudažyta teptuku!");
+                return;
+              }
               if (intersections.length) {
                 let target = intersections[0].object;
                 while (target.parent && !spawned.includes(target)) target = target.parent;
@@ -228,6 +296,7 @@ export default function VRShooter() {
           });
           (renderer as any).userData = { arReferenceSpace: refSpace, controllers };
           spawnButton.style.display = "block";
+          toolPanel.style.display = "flex";
           arButton.style.display = "none";
           setStatus("Ieškau grindų… Nukreipk kamerą žemyn į laisvą vietą.");
           session.addEventListener("end", () => {
@@ -235,6 +304,7 @@ export default function VRShooter() {
             hitTestSource = null;
             arButton.style.display = "block";
             spawnButton.style.display = "none";
+            toolPanel.style.display = "none";
             setStatus("AR baigtas. Gali paleisti iš naujo.");
           });
           (renderer as any).userData = { arReferenceSpace: refSpace };
@@ -246,6 +316,7 @@ export default function VRShooter() {
 
       host.appendChild(arButton);
       host.appendChild(spawnButton);
+      host.appendChild(toolPanel);
       setArReady(true);
 
       const controllerHitSources: any[] = [];
@@ -361,6 +432,7 @@ export default function VRShooter() {
         renderer.domElement.remove();
         arButton.remove();
         spawnButton.remove();
+        toolPanel.remove();
         scene.traverse((object: any) => {
           object.geometry?.dispose?.();
           if (Array.isArray(object.material)) object.material.forEach((m: any) => m.dispose?.());
