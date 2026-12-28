@@ -831,7 +831,7 @@ export default function VRShooter() {
               setStatus("Mesk į aptiktą stalą ar kitą paviršių!");
             });
           });
-          (renderer as any).userData = { arReferenceSpace: refSpace, controllers, grips };
+          (renderer as any).userData = { arReferenceSpace: refSpace, controllers, grips, libraryMenu: grips[0]?.children?.find((child: any) => child.userData?.libraryMenu) || null, wasBPressed: false };
           spawnButton.style.display = "block";
           toolPanel.style.display = "flex";
           arButton.style.display = "none";
