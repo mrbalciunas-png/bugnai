@@ -134,13 +134,16 @@ export default function VRShooter() {
       };
       const makeStickman = () => {
         const person = new THREE.Group();
-        const skin = new THREE.MeshStandardMaterial({ color: 0xffc28b, roughness: 0.8 });
-        const shirt = new THREE.MeshStandardMaterial({ color: 0x24a7ff, roughness: 0.7 });
-        const pants = new THREE.MeshStandardMaterial({ color: 0x27364b, roughness: 0.8 });
-        const dark = new THREE.MeshStandardMaterial({ color: 0x18202b, roughness: 0.8 });
+        const skin = new THREE.MeshStandardMaterial({ color: 0xc98f6b, roughness: 0.72 });
+        const shirt = new THREE.MeshStandardMaterial({ color: 0x354e68, roughness: 0.92 });
+        const pants = new THREE.MeshStandardMaterial({ color: 0x252b35, roughness: 0.95 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x171b22, roughness: 0.82 });
+        const hair = new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.95 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x242a31, roughness: 0.8 });
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.35 });
 
         const sphere = (radius: number, material: any, position: [number, number, number]) => {
-          const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), material);
+          const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 16), material);
           mesh.position.set(...position);
           person.add(mesh);
           return mesh;
@@ -149,7 +152,7 @@ export default function VRShooter() {
           const start = new THREE.Vector3(...a);
           const end = new THREE.Vector3(...b);
           const direction = new THREE.Vector3().subVectors(end, start);
-          const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), 10), material);
+          const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.96, radius, direction.length(), 18), material);
           mesh.position.copy(start).add(end).multiplyScalar(0.5);
           mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
           person.add(mesh);
@@ -158,8 +161,14 @@ export default function VRShooter() {
         };
 
         // A simple, clearly readable sandbox-style humanoid, about 1.55 m tall.
-        sphere(0.145, skin, [0, 1.40, 0]);
-        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.40, 5, 12), shirt);
+        const head = sphere(0.145, skin, [0, 1.40, 0]);
+        const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
+        hairCap.position.set(0, 1.445, -0.005);
+        person.add(hairCap);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.13, 16), skin);
+        neck.position.y = 1.22;
+        person.add(neck);
+        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.42, 8, 20), shirt);
         torso.position.y = 0.91;
         person.add(torso);
         limb([-0.10, 0.69, 0], [-0.13, 0.12, 0], 0.065, pants);
@@ -168,8 +177,15 @@ export default function VRShooter() {
         limb([0.20, 1.08, 0], [0.42, 0.72, 0.02], 0.052, skin);
         limb([-0.13, 0.12, 0], [-0.16, 0.055, 0.10], 0.055, dark);
         limb([0.13, 0.12, 0], [0.16, 0.055, 0.10], 0.055, dark);
-        sphere(0.025, dark, [-0.052, 1.43, 0.125]);
-        sphere(0.025, dark, [0.052, 1.43, 0.125]);
+        for (const x of [-0.16, 0.16]) {
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.085, 0.25), shoeMat);
+          shoe.position.set(x, 0.045, 0.12);
+          person.add(shoe);
+        }
+        const earL = sphere(0.035, skin, [-0.14, 1.40, 0]);
+        const earR = sphere(0.035, skin, [0.14, 1.40, 0]);
+        sphere(0.018, eyeMat, [-0.052, 1.43, 0.125]);
+        sphere(0.018, eyeMat, [0.052, 1.43, 0.125]);
         const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), dark);
         smile.position.set(0, 1.35, 0.132);
         smile.rotation.z = Math.PI;
@@ -325,27 +341,49 @@ export default function VRShooter() {
 
         const createProp = (kind: string, position: any) => {
           const group = new THREE.Group();
-          const handleMat = new THREE.MeshStandardMaterial({ color: 0x8b552f, roughness: 0.8 });
-          const color = kind === "bat" ? 0x35c96f : kind === "hammer" ? 0xf4ad28 : 0xec62a5;
-          const accent = new THREE.MeshStandardMaterial({ color, roughness: 0.58 });
-          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.34, 12), handleMat);
+          const woodMat = new THREE.MeshStandardMaterial({ color: 0x986039, roughness: 0.58 });
+          const rubberMat = new THREE.MeshStandardMaterial({ color: 0x25282c, roughness: 0.94 });
+          const metalMat = new THREE.MeshStandardMaterial({ color: 0x9ca8b3, metalness: 0.86, roughness: 0.24 });
+          const leatherMat = new THREE.MeshStandardMaterial({ color: 0x7d2630, roughness: 0.72 });
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.34, 18), kind === "glove" ? rubberMat : woodMat);
           handle.position.y = 0.17;
           group.add(handle);
           if (kind === "bat") {
-            const head = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.38, 14), accent);
-            head.position.y = 0.51;
-            group.add(head);
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.032, 0.48, 24), woodMat);
+            barrel.position.y = 0.55;
+            group.add(barrel);
+            const knob = new THREE.Mesh(new THREE.SphereGeometry(0.047, 16, 12), woodMat);
+            knob.position.y = 0.015;
+            group.add(knob);
+            for (let i = 0; i < 3; i++) {
+              const tape = new THREE.Mesh(new THREE.TorusGeometry(0.029, 0.006, 6, 16), rubberMat);
+              tape.rotation.x = Math.PI / 2;
+              tape.position.y = 0.08 + i * 0.045;
+              group.add(tape);
+            }
           } else if (kind === "hammer") {
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.14, 0.14), accent);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.14, 0.13), metalMat);
             head.position.y = 0.39;
             group.add(head);
+            const face = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.15, 0.145), metalMat);
+            face.position.set(0.15, 0.39, 0);
+            group.add(face);
+            const claw = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.025, 8, 16, Math.PI), metalMat);
+            claw.position.set(-0.15, 0.39, 0);
+            claw.rotation.z = Math.PI / 2;
+            group.add(claw);
           } else {
-            const glove = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), accent);
-            glove.position.y = 0.39;
+            const glove = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 18), leatherMat);
+            glove.scale.set(1, 0.92, 1.08);
+            glove.position.y = 0.42;
             group.add(glove);
-            const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.13, 12), handleMat);
+            const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.073, 0.15, 18), rubberMat);
             cuff.position.y = 0.22;
             group.add(cuff);
+            const wristBand = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.009, 8, 20), metalMat);
+            wristBand.rotation.x = Math.PI / 2;
+            wristBand.position.y = 0.28;
+            group.add(wristBand);
           }
           group.position.copy(position);
           group.position.y += 0.81;
