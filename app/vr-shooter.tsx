@@ -906,6 +906,33 @@ export default function VRShooter() {
             const held = grabbed.get(controller);
             if (held) {
               held.userData.velocity = new THREE.Vector3();
+              // Allow melee hits while the object stays attached to the controller.
+              // No need to release/throw a bat, hammer, or other held prop.
+              held.updateWorldMatrix(true, true);
+              const heldCenter = new THREE.Box3().setFromObject(held).getCenter(new THREE.Vector3());
+              const previousHeldCenter = held.userData.previousHeldCenter;
+              const heldSpeed = previousHeldCenter ? heldCenter.distanceTo(previousHeldCenter) / Math.max(dt, 0.001) : 0;
+              held.userData.previousHeldCenter = heldCenter.clone();
+              if (props.includes(held) && heldSpeed > 0.65) {
+                for (const humanoid of spawned) {
+                  const bodyStart = humanoid.position.clone().add(new THREE.Vector3(0, 0.16, 0));
+                  const bodyEnd = humanoid.position.clone().add(new THREE.Vector3(0, 1.34, 0));
+                  const bodyAxis = bodyEnd.clone().sub(bodyStart);
+                  const along = THREE.MathUtils.clamp(heldCenter.clone().sub(bodyStart).dot(bodyAxis) / bodyAxis.lengthSq(), 0, 1);
+                  const contactPoint = bodyStart.clone().addScaledVector(bodyAxis, along);
+                  const distance = heldCenter.distanceTo(contactPoint);
+                  if (distance < 0.34) {
+                    const damage = Math.min(40, Math.max(5, Math.round(heldSpeed * 5)));
+                    damageHumanoid(humanoid, contactPoint, damage);
+                    makeSplatter(contactPoint);
+                    playImpactSound(heldSpeed);
+                    break;
+                  }
+                }
+              }
+            } else {
+              // Reset the swing tracker after the object is released.
+              // (The next grab starts with a fresh movement sample.)
             }
           });
           detectedSurfacePlanes = [];
