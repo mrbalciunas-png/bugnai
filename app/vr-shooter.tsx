@@ -430,7 +430,8 @@ export default function VRShooter() {
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           const grips = [renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)];
           grips.forEach((grip: any, index: number) => {
-            scene.add(grip);
+            // Keep grip poses aligned with the headset during virtual locomotion.
+            playerRig.add(grip);
             grip.userData.handedness = index === 0 ? "left" : "right";
           });
           // Use the proven hand meshes and Quest grip placement from metymo-zaidimas.
@@ -441,7 +442,8 @@ export default function VRShooter() {
           leftHandModel.position.set(0, -0.025, -0.035);
           rightHandModel.position.set(0, -0.025, -0.035);
           controllers.forEach((controller: any) => {
-            scene.add(controller);
+            // Target-ray controllers share the same locomotion transform as the camera.
+            playerRig.add(controller);
 
             controller.addEventListener("selectstart", () => {
               tempMatrix.identity().extractRotation(controller.matrixWorld);
