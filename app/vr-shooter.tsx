@@ -55,7 +55,7 @@ export default function VRShooter() {
       const cameraForward = new THREE.Vector3();
 
       // First-person avatar: the headset is the head, this is the visible body.
-      playerRig.position.y = 0.1;
+      playerRig.position.y = 0; // Keep the headset at its real local-floor height; never lower the camera to resize the avatar.
       const avatarBody = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.82 });
       const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263448, roughness: 0.9 });
@@ -83,9 +83,18 @@ export default function VRShooter() {
         return arm;
       });
       const updateAvatarArms = (controllers: any[]) => {
-        [-1, 1].forEach((side, index) => {
-          const controller = controllers[index];
-          if (!controller) return;
+        // WebXR controller index 0/1 is not guaranteed to mean left/right.
+        // Resolve each arm from the controller's actual handedness instead.
+        const leftController = controllers.find((controller: any) => controller.userData.handedness === "left");
+        const rightController = controllers.find((controller: any) => controller.userData.handedness === "right");
+        const paired = [{ side: -1, controller: leftController, index: 0 }, { side: 1, controller: rightController, index: 1 }];
+        paired.forEach(({ side, controller, index }) => {
+          if (!controller) {
+            armMeshes[index].visible = false;
+            return;
+          }
+          armMeshes[index].visible = true;
+          controller.updateWorldMatrix(true, false);
           const shoulder = playerRig.localToWorld(new THREE.Vector3(side * 0.27, 1.28, 0));
           const hand = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
           const delta = hand.clone().sub(shoulder);
@@ -410,7 +419,17 @@ export default function VRShooter() {
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           controllers.forEach((controller: any) => {
             scene.add(controller);
-            controller.add(makeControllerHand());
+            controller.addEventListener("connected", (event: any) => {
+              controller.userData.handedness = event.data?.handedness || "none";
+              const hand = controller.children.find((child: any) => child.userData.isControllerHand);
+              if (hand) hand.scale.x = controller.userData.handedness === "left" ? -1 : 1;
+            });
+            controller.addEventListener("disconnected", () => {
+              controller.userData.handedness = "none";
+            });
+            const controllerHand = makeControllerHand();
+            controllerHand.userData.isControllerHand = true;
+            controller.add(controllerHand);
             controller.addEventListener("selectstart", () => {
               tempMatrix.identity().extractRotation(controller.matrixWorld);
               raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
@@ -508,6 +527,7 @@ export default function VRShooter() {
               playerRig.position.addScaledVector(cameraForward, -moveY * walkSpeed * dt);
             }
           }
+          controllers.forEach((controller: any) => controller.updateWorldMatrix(true, true));
           updateAvatarArms(controllers);
           controllers.forEach((controller: any) => {
             const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
