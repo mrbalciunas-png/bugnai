@@ -321,6 +321,7 @@ export default function VRShooter() {
 
       const controllerHitSources: any[] = [];
       renderer.setAnimationLoop((_: number, frame: any) => {
+        const dt = Math.min(physicsClock.getDelta(), 0.04);
         if (frame && hitTestSource) {
           const session = renderer.xr.getSession();
           const referenceSpace = (renderer as any).userData?.arReferenceSpace;
@@ -363,7 +364,6 @@ export default function VRShooter() {
           }
         }
         // Detect real-world planes such as tabletops and walls when WebXR supports it.
-        const dt = Math.min(physicsClock.getDelta(), 0.04);
         spawned.forEach((person) => {
           if (Array.from(grabbed.values()).includes(person)) return;
           const velocity = person.userData.velocity;
