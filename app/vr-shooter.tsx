@@ -45,6 +45,7 @@ export default function VRShooter() {
       const splatterParticles: any[] = [];
       const physicsClock = new THREE.Clock();
       let floorY = 0;
+      let libraryTableTop: any = null;
       let detectedSurfacePlanes: any[] = [];
       const raycaster = new THREE.Raycaster();
       let activeTool = 'grab';
@@ -338,6 +339,7 @@ export default function VRShooter() {
           table.add(leg);
         }
         table.position.copy(floorPoint).addScaledVector(right, -0.72).addScaledVector(forward, 0.92);
+        libraryTableTop = table.position.clone().add(new THREE.Vector3(0, 0.81, 0));
         scene.add(table);
 
         const createProp = (kind: string, position: any) => {
@@ -408,7 +410,7 @@ export default function VRShooter() {
         if (kind === "person") {
           const person = makeStickman();
           person.position.copy(position);
-          person.position.y = floorY;
+          person.position.y = position.y;
           scene.add(person);
           spawned.push(person);
           setSpawnCount(spawned.length);
@@ -478,7 +480,7 @@ export default function VRShooter() {
           star.position.set(0,0.2,0); group.add(star);
         } else add(new THREE.CapsuleGeometry(0.16,0.32,6,12),material,0,0.3);
         group.position.copy(position);
-        group.position.y = floorY + 0.82;
+        group.position.y = position.y;
         group.userData.velocity = null;
         group.userData.kind = kind;
         scene.add(group);
@@ -725,6 +727,8 @@ export default function VRShooter() {
             grip.userData.handedness = index === 0 ? "left" : "right";
             if (index === 0) {
               const wristMenu = new THREE.Group();
+              wristMenu.visible = false;
+              wristMenu.userData.libraryMenu = true;
               wristMenu.position.set(0.02, 0.13, -0.08);
               wristMenu.rotation.x = -0.45;
               const panel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.024), new THREE.MeshStandardMaterial({color:0x101b2c, roughness:0.6, metalness:0.2}));
@@ -748,6 +752,7 @@ export default function VRShooter() {
               });
               grip.add(wristMenu);
               controllerMenuButtons[index] = buttons;
+              (renderer as any).userData = { ...(renderer as any).userData, libraryMenu: wristMenu };
             }
           });
           // Use the proven hand meshes and Quest grip placement from metymo-zaidimas.
@@ -772,34 +777,19 @@ export default function VRShooter() {
               const menuButtons = controllerMenuButtons[controllerIndex] || [];
               const grips = (renderer as any).userData?.grips || [];
               const menuGrip = grips[controllerIndex];
-              // Wrist library is attached to the controller grip, so test input from
-              // that same grip pose rather than the differently-oriented target ray.
-              let libraryButton: any = null;
-              if (menuButtons.length && menuGrip) {
-                menuGrip.updateWorldMatrix(true, true);
-                const menuOrigin = menuGrip.getWorldPosition(new THREE.Vector3());
-                const menuDirection = new THREE.Vector3(0, 0, -1).applyQuaternion(menuGrip.getWorldQuaternion(new THREE.Quaternion())).normalize();
-                const menuRay = new THREE.Ray(menuOrigin, menuDirection);
-                let nearestAlongRay = Infinity;
-                for (const button of menuButtons) {
-                  button.updateWorldMatrix(true, false);
-                  const center = button.getWorldPosition(new THREE.Vector3());
-                  const along = center.clone().sub(menuOrigin).dot(menuDirection);
-                  if (along < 0 || along > 1.5 || along >= nearestAlongRay) continue;
-                  const closest = menuOrigin.clone().addScaledVector(menuDirection, along);
-                  if (center.distanceTo(closest) < 0.30) {
-                    nearestAlongRay = along;
-                    libraryButton = button;
-                  }
-                }
-              }
+              // Library items are selected with the controller's visible pointer ray.
+              const libraryVisible = !!menuGrip?.parent && !!(renderer as any).userData?.libraryMenu?.visible;
+              const libraryHits = libraryVisible ? raycaster.intersectObjects(menuButtons, false) : [];
               const intersections = raycaster.intersectObjects(meshes, false);
-              if (libraryButton) {
-                const itemKind = libraryButton.userData.spawnKind;
-                const spawnPoint = camera.getWorldPosition(new THREE.Vector3()).add(cameraForward.set(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(1.25));
-                spawnLibraryItem(itemKind, spawnPoint);
+              if (libraryHits.length) {
+                const itemKind = libraryHits[0].object.userData.spawnKind;
+                const dropPoint = libraryTableTop ? libraryTableTop.clone() : camera.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.5, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())));
+                const itemPosition = dropPoint.clone();
+                itemPosition.x += ((props.length % 3) - 1) * 0.16;
+                itemPosition.z += (Math.floor(props.length / 3) % 3) * 0.14;
+                spawnLibraryItem(itemKind, itemPosition);
                 playGameSound("select");
-                setStatus("Library: sukurtas " + itemKind.toUpperCase());
+                setStatus("Library: " + itemKind.toUpperCase() + " padėtas ant stalo.");
                 return;
               }
               if (intersections.length && activeTool !== "grab") {
@@ -876,6 +866,21 @@ export default function VRShooter() {
           const referenceSpace = (renderer as any).userData?.arReferenceSpace;
           const controllers = (renderer as any).userData?.controllers || [];
           const grips = (renderer as any).userData?.grips || [];
+          // Meta Quest B button toggles the wrist library; open/close only on press edge.
+          if (session) {
+            const rightSource = Array.from(session.inputSources || []).find((source: any) => source.handedness === "right" && source.gamepad) as any;
+            const bPressed = !!rightSource?.gamepad?.buttons?.[5]?.pressed;
+            const wasBPressed = !!(renderer as any).userData?.wasBPressed;
+            if (bPressed && !wasBPressed) {
+              const libraryMenu = (renderer as any).userData?.libraryMenu;
+              if (libraryMenu) {
+                libraryMenu.visible = !libraryMenu.visible;
+                setStatus(libraryMenu.visible ? "Library atidaryta — nukreipk pointerį į daiktą ir spausk gaiduką." : "Library uždaryta.");
+                playGameSound("select");
+              }
+            }
+            (renderer as any).userData.wasBPressed = bPressed;
+          }
           // Meta Quest left thumbstick: move relative to the direction the headset faces.
           if (session) {
             const leftSource = Array.from(session.inputSources || []).find((source: any) => source.handedness === "left" && source.gamepad) as any;
