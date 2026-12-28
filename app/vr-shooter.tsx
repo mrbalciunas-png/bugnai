@@ -857,6 +857,7 @@ export default function VRShooter() {
                 velocity.reflect(normal).multiplyScalar(0.42);
                 playImpactSound(velocity.length());
                 makeSplatter(closestBody.clone());
+                makeImpactHole(closestBody.clone(), normal.clone());
                 humanoid.userData.lastImpact = performance.now();
                 break;
               }
