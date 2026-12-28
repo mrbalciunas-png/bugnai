@@ -543,12 +543,13 @@ export default function VRShooter() {
         try {
           const AudioContextCtor = (window as any).AudioContext || (window as any).webkitAudioContext;
           if (!AudioContextCtor) return;
-          impactAudio = impactAudio || new AudioContextCtor();
-          if (impactAudio.state === "suspended") void impactAudio.resume();
-          const now = impactAudio.currentTime;
-          const oscillator = impactAudio.createOscillator();
-          const gain = impactAudio.createGain();
-          const filter = impactAudio.createBiquadFilter();
+          const audioContext: AudioContext = impactAudio || new AudioContextCtor();
+          impactAudio = audioContext;
+          if (audioContext.state === "suspended") void audioContext.resume();
+          const now = audioContext.currentTime;
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          const filter = audioContext.createBiquadFilter();
           oscillator.type = "triangle";
           oscillator.frequency.setValueAtTime(115 + Math.min(strength, 5) * 24, now);
           oscillator.frequency.exponentialRampToValueAtTime(48, now + 0.16);
@@ -558,7 +559,7 @@ export default function VRShooter() {
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
           oscillator.connect(filter);
           filter.connect(gain);
-          gain.connect(impactAudio.destination);
+          gain.connect(audioContext.destination);
           oscillator.start(now);
           oscillator.stop(now + 0.21);
         } catch (error) {
