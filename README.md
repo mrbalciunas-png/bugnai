@@ -1,42 +1,51 @@
-# Portfolio Blog Starter
+# Bugnai — VR žaidimas
 
-This is a porfolio site template complete with a blog. Includes:
+WebXR VR žaidimas, kuriamas su Next.js ir Three.js. Pagrindinė VR scena ir žaidimo logika yra `app/vr-shooter.tsx`.
 
-- MDX and Markdown support
-- Optimized for SEO (sitemap, robots, JSON-LD schema)
-- RSS Feed
-- Dynamic OG images
-- Syntax highlighting
-- Tailwind v4
-- Vercel Speed Insights / Web Analytics
-- Geist font
+## Stabilus veikiantis atskaitos taškas
 
-## Demo
+**STABILI VERSIJA — PATVIRTINTA 2026-12-28**
 
-https://portfolio-blog-starter.vercel.app
+Projektas sėkmingai paleidžiamas ir veikia lokaliame Mac kompiuteryje.
 
-## How to Use
+- **Repozitorija:** https://github.com/mrbalciunas-png/bugnai
+- **Šaka:** `main`
+- **Stabilus commit:** `35a42c76ddc23f7e28442b5d5515c2293468c5b8`
+- **Pagrindinis failas:** `app/vr-shooter.tsx`
+- **Lokali HTTPS prieiga:** https://192.168.0.191:3000/
+- **Aplinka:** macOS, Node.js `v22.24.0`, Next.js `16.5.3`, Turbopack.
 
-You can choose from one of the following two methods to use this repository:
+Šis commit yra žinoma veikianti bazinė versija. Jei nauji pakeitimai sugadins projektą, galima grįžti prie šio commit.
 
-### One-Click Deploy
-
-Deploy the example using [Vercel](https://vercel.com?utm_source=github&utm_medium=readme&utm_campaign=vercel-examples):
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/vercel/examples/tree/main/solutions/blog&project-name=blog&repository-name=blog)
-
-### Clone and Deploy
-
-Execute [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app) with [pnpm](https://pnpm.io/installation) to bootstrap the example:
+### Kaip atkurti stabilią versiją
 
 ```bash
-pnpm create next-app --example https://github.com/vercel/examples/tree/main/solutions/blog blog
+git checkout 35a42c76ddc23f7e28442b5d5515c2293468c5b8
 ```
 
-Then, run Next.js in development mode:
+Norint grįžti prie naujausios `main` šakos:
+
+```bash
+git switch main
+git pull origin main
+```
+
+## Paleidimas lokaliai
 
 ```bash
 pnpm dev
 ```
 
-Deploy it to the cloud with [Vercel](https://vercel.com/templates) ([Documentation](https://nextjs.org/docs/app/building-your-application/deploying)).
+Atidaryti naršyklėje: https://192.168.0.191:3000/
+
+Meta Quest Browser turi jungtis per HTTPS, kad WebXR galėtų veikti. Jei naudojamas kitas kompiuteris ar tinklas, vietinį IP adresą reikia pakeisti.
+
+## Svarbios techninės pastabos
+
+- VR paleidimas naudoja WebXR.
+- Three.js XR reference space nustatytas į `local-floor`.
+- Kambario scena sukuriama paleidžiant VR.
+- `cabinetMat` medžiaga deklaruojama prieš pirmą panaudojimą.
+- `renderer.setSize()` nekviečiamas, kol XR sesija aktyvi.
+
+**Darbo taisyklė:** stabilią versiją keisti po vieną dalyką. Po kiekvieno pakeitimo patikrinti lokaliai ir Meta Quest Browser. Jei neveikia — grįžti prie aukščiau nurodyto stabilaus commit.
