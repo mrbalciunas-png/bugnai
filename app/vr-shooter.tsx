@@ -193,12 +193,34 @@ export default function VRShooter() {
         }
         const earL = sphere(0.025, skin, [-0.115, 1.40, 0]);
         const earR = sphere(0.025, skin, [0.115, 1.40, 0]);
-        sphere(0.018, eyeMat, [-0.052, 1.43, 0.125]);
-        sphere(0.018, eyeMat, [0.052, 1.43, 0.125]);
-        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), dark);
-        smile.position.set(0, 1.35, 0.132);
-        smile.rotation.z = Math.PI;
-        person.add(smile);
+        // More natural face: eye whites, irises, brows, nose bridge and shaped mouth.
+        const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf4eee5, roughness: 0.38 });
+        const irisMat = new THREE.MeshStandardMaterial({ color: 0x4b786f, roughness: 0.28 });
+        const browMat = new THREE.MeshStandardMaterial({ color: 0x382820, roughness: 0.9 });
+        for (const x of [-0.047, 0.047]) {
+          sphere(0.024, eyeWhite, [x, 1.431, 0.119]);
+          sphere(0.012, irisMat, [x, 1.431, 0.139]);
+          sphere(0.0065, eyeMat, [x, 1.431, 0.148]);
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.012, 0.018), browMat);
+          brow.position.set(x, 1.468, 0.119);
+          brow.rotation.z = x < 0 ? 0.10 : -0.10;
+          person.add(brow);
+        }
+        const noseBridge = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 12), skin);
+        noseBridge.scale.set(0.72, 1.45, 0.82);
+        noseBridge.position.set(0, 1.405, 0.132);
+        person.add(noseBridge);
+        const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 12), skin);
+        noseTip.scale.set(1.0, 0.72, 0.8);
+        noseTip.position.set(0, 1.386, 0.145);
+        person.add(noseTip);
+        const nostrilMat = new THREE.MeshStandardMaterial({ color: 0x805642, roughness: 0.8 });
+        sphere(0.0045, nostrilMat, [-0.011, 1.378, 0.16]);
+        sphere(0.0045, nostrilMat, [0.011, 1.378, 0.16]);
+        const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.006, 7, 18, Math.PI), new THREE.MeshStandardMaterial({ color: 0x8e514b, roughness: 0.75 }));
+        mouth.position.set(0, 1.345, 0.139);
+        mouth.rotation.z = Math.PI;
+        person.add(mouth);
 
         const shadow = new THREE.Mesh(
           new THREE.CircleGeometry(0.34, 24),
@@ -226,14 +248,19 @@ export default function VRShooter() {
       let hasSpawnedFirst = false;
       let hasSpawnedRoom = false;
 
-      // A visible 4 x 4 m room volume anchors the sandbox and gives every spawn a clear boundary.
+      // A 12 x 12 m furnished home layout anchors the sandbox and gives every spawn a clear boundary.
       const makeRoom = (origin: any, right: any, forward: any) => {
         const room = new THREE.Group();
         room.position.copy(origin);
-        const wallMat = new THREE.MeshStandardMaterial({ color: 0x26394f, roughness: 0.94, side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false });
+        const wallMats = [
+          new THREE.MeshStandardMaterial({ color: 0xf2cf45, roughness: 0.92, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({ color: 0x277fc4, roughness: 0.92, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({ color: 0xf0d45d, roughness: 0.92, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({ color: 0x347fb4, roughness: 0.92, side: THREE.DoubleSide })
+        ];
         const edgeMat = new THREE.LineBasicMaterial({ color: 0x58c9ff, transparent: true, opacity: 0.9 });
         const floorMat = new THREE.MeshStandardMaterial({ color: 0x35485d, roughness: 0.92 });
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), floorMat);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), floorMat);
         floor.rotation.x = -Math.PI / 2;
         floor.position.y = 0;
         room.add(floor);
@@ -243,7 +270,7 @@ export default function VRShooter() {
         rug.position.set(0, 0.018, 0.35);
         room.add(rug);
         const trimMat = new THREE.MeshStandardMaterial({ color: 0xe4d8c6, roughness: 0.85 });
-        for (const [x, z, sx, sz] of [[0, -2.94, 6, 0.08], [0, 2.94, 6, 0.08], [-2.94, 0, 0.08, 6], [2.94, 0, 0.08, 6]] as number[][]) {
+        for (const [x, z, sx, sz] of [[0, -5.94, 12, 0.08], [0, 5.94, 12, 0.08], [-5.94, 0, 0.08, 12], [5.94, 0, 0.08, 12]] as number[][]) {
           const trim = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.16, sz), trimMat);
           trim.position.set(x, 0.08, z);
           room.add(trim);
@@ -255,7 +282,7 @@ export default function VRShooter() {
         const art = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.57), artMat);
         art.position.z = 0.041;
         picture.add(frame, art);
-        picture.position.set(-1.25, 1.95, -2.88);
+        picture.position.set(-2.2, 1.95, -5.88);
         room.add(picture);
         const windowGroup = new THREE.Group();
         const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.05), new THREE.MeshStandardMaterial({ color: 0x8ec9e8, emissive: 0x24465a, roughness: 0.25 }));
@@ -266,7 +293,7 @@ export default function VRShooter() {
         const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.08, 0.1), trimMat);
         mullion.position.z = 0.035;
         windowGroup.add(mullion);
-        windowGroup.position.set(1.25, 1.85, -2.88);
+        windowGroup.position.set(2.2, 1.85, -5.88);
         room.add(windowGroup);
         const sofaMat = new THREE.MeshStandardMaterial({ color: 0x526d7d, roughness: 0.95 });
         const sofa = new THREE.Group();
@@ -284,40 +311,108 @@ export default function VRShooter() {
           foot.position.set(x * 0.82, 0.09, 0.22);
           sofa.add(foot);
         }
-        sofa.position.set(0, 0, 2.05);
+        sofa.position.set(0, 0, 4.35);
         room.add(sofa);
         const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.06, 16), frameMat);
-        lampBase.position.set(2.25, 0.04, 1.8);
+        lampBase.position.set(4.7, 0.04, 4.2);
         room.add(lampBase);
         const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.25, 10), frameMat);
-        lampStem.position.set(2.25, 0.68, 1.8);
+        lampStem.position.set(4.7, 0.68, 4.2);
         room.add(lampStem);
         const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 0.32, 16), new THREE.MeshStandardMaterial({ color: 0xf0d6a0, emissive: 0x6b4218, emissiveIntensity: 0.25 }));
-        shade.position.set(2.25, 1.38, 1.8);
+        shade.position.set(4.7, 1.38, 4.2);
         room.add(shade);
         const lampLight = new THREE.PointLight(0xffd49a, 1.1, 4);
-        lampLight.position.set(2.25, 1.35, 1.8);
+        lampLight.position.set(4.7, 1.35, 4.2);
         room.add(lampLight);
-        const grid = new THREE.GridHelper(6, 24, 0x71869a, 0x465b70);
+        const grid = new THREE.GridHelper(12, 32, 0x71869a, 0x465b70);
         grid.position.y = 0.008;
         (grid.material as any).transparent = true;
         (grid.material as any).opacity = 0.28;
         room.add(grid);
         const wallSpecs = [
-          { x: 0, z: -2, ry: 0 },
-          { x: 0, z: 2, ry: 0 },
-          { x: -2, z: 0, ry: Math.PI / 2 },
-          { x: 2, z: 0, ry: Math.PI / 2 }
+          { x: 0, z: -6, ry: 0 },
+          { x: 0, z: 6, ry: 0 },
+          { x: -6, z: 0, ry: Math.PI / 2 },
+          { x: 6, z: 0, ry: Math.PI / 2 }
         ];
-        wallSpecs.forEach((spec) => {
-          const wall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), wallMat);
-          wall.position.set(spec.x * 1.5, 1.5, spec.z * 1.5);
+        wallSpecs.forEach((spec, index) => {
+          const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), wallMats[index]);
+          wall.position.set(spec.x, 1.5, spec.z);
           wall.rotation.y = spec.ry;
           room.add(wall);
         });
+        // Ceiling panels, recessed spotlights and a warm central ceiling lamp.
+        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0xf1eee5, roughness: 0.96, side: THREE.DoubleSide }));
+        ceiling.rotation.x = Math.PI / 2;
+        ceiling.position.y = 3;
+        room.add(ceiling);
+        for (const x of [-3.8, 0, 3.8]) for (const z of [-3.8, 0, 3.8]) {
+          const fixture = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.055, 20), new THREE.MeshStandardMaterial({ color: 0xfff0c2, emissive: 0xffd66b, emissiveIntensity: 0.65 }));
+          fixture.position.set(x, 2.94, z);
+          room.add(fixture);
+          const spot = new THREE.PointLight(0xffe6b3, 0.55, 5);
+          spot.position.set(x, 2.72, z);
+          room.add(spot);
+        }
+        const ceilingLamp = new THREE.Mesh(new THREE.SphereGeometry(0.20, 20, 14), new THREE.MeshStandardMaterial({ color: 0xfff1c8, emissive: 0xffd56b, emissiveIntensity: 1.1 }));
+        ceilingLamp.position.set(0, 2.72, 0);
+        room.add(ceilingLamp);
+        const ceilingLight = new THREE.PointLight(0xffdf9e, 1.35, 8);
+        ceilingLight.position.set(0, 2.55, 0);
+        room.add(ceilingLight);
+        // Dining corner and kitchen counter make the larger room read as a home.
+        const woodTop = new THREE.MeshStandardMaterial({ color: 0xb77b49, roughness: 0.78 });
+        const cabinetMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d7, roughness: 0.88 });
+        const diningTable = new THREE.Group();
+        const diningTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.10, 1.0), woodTop);
+        diningTop.position.y = 0.78;
+        diningTable.add(diningTop);
+        for (const x of [-0.78, 0.78]) for (const z of [-0.38, 0.38]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.76, 0.075), frameMat);
+          leg.position.set(x, 0.38, z);
+          diningTable.add(leg);
+        }
+        diningTable.position.set(3.1, 0, -1.1);
+        room.add(diningTable);
+        for (const x of [2.35, 3.85]) {
+          const chair = new THREE.Group();
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.10, 0.52), sofaMat);
+          seat.position.y = 0.48;
+          chair.add(seat);
+          const back = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.09), sofaMat);
+          back.position.set(0, 0.80, -0.22);
+          chair.add(back);
+          chair.position.set(x, 0, -1.1);
+          room.add(chair);
+        }
+        const kitchenBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.82, 0.62), cabinetMat);
+        kitchenBase.position.set(-3.9, 0.41, -4.9);
+        room.add(kitchenBase);
+        const kitchenCounter = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.10, 0.72), woodTop);
+        kitchenCounter.position.set(-3.9, 0.87, -4.9);
+        room.add(kitchenCounter);
+        const upperCabinet = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.72, 0.42), cabinetMat);
+        upperCabinet.position.set(-3.9, 2.05, -5.45);
+        room.add(upperCabinet);
+        const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.15, 0.78), new THREE.MeshStandardMaterial({ color: 0xcbd4dc, metalness: 0.35, roughness: 0.35 }));
+        fridge.position.set(-5.15, 1.08, -4.9);
+        room.add(fridge);
+        const rugBedroom = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.025, 2.0), new THREE.MeshStandardMaterial({ color: 0x647d8e, roughness: 1 }));
+        rugBedroom.position.set(-3.4, 0.018, 2.4);
+        room.add(rugBedroom);
+        const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.34, 2.2), frameMat);
+        bedFrame.position.set(-3.4, 0.28, 2.4);
+        room.add(bedFrame);
+        const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.24, 2.08), new THREE.MeshStandardMaterial({ color: 0xe7e8e4, roughness: 0.95 }));
+        mattress.position.set(-3.4, 0.55, 2.4);
+        room.add(mattress);
+        const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.42), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }));
+        pillow.position.set(-3.4, 0.72, 1.65);
+        room.add(pillow);
         const corners = [
-          [-3, 0, -3], [3, 0, -3], [-3, 0, 3], [3, 0, 3],
-          [-3, 3, -3], [3, 3, -3], [-3, 3, 3], [3, 3, 3]
+          [-6, 0, -6], [6, 0, -6], [-6, 0, 6], [6, 0, 6],
+          [-6, 3, -6], [6, 3, -6], [-6, 3, 6], [6, 3, 6]
         ];
         const edgePairs = [[0,1],[0,2],[1,3],[2,3],[4,5],[4,6],[5,7],[6,7],[0,4],[1,5],[2,6],[3,7]];
         edgePairs.forEach(([a,b]) => {
