@@ -21,7 +21,29 @@ export default function VRShooter() {
       touchAction: "manipulation", minWidth: "180px", opacity: "0.8"
     });
     document.body.appendChild(arButton);
-    let cleanup = () => { arButton.remove(); };
+
+    // On-device WebXR diagnostics: visible in Quest without opening devtools.
+    const debugPanel = document.createElement("div");
+    Object.assign(debugPanel.style, {
+      position: "fixed", left: "10px", right: "10px", bottom: "86px",
+      maxHeight: "34vh", overflowY: "auto", padding: "10px 12px",
+      borderRadius: "12px", border: "1px solid #ffffff55",
+      background: "#07111fee", color: "#b9f6ca",
+      font: "11px/1.45 ui-monospace, SFMono-Regular, monospace",
+      whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+      zIndex: "2147483646", pointerEvents: "none"
+    });
+    debugPanel.textContent = "DEBUG VR\\n00 | Diagnostika paruošta";
+    document.body.appendChild(debugPanel);
+    const debugLog = (message: string) => {
+      const time = new Date().toLocaleTimeString();
+      const lines = (debugPanel.textContent || "").split("\\n");
+      lines.push(time + " | " + message);
+      debugPanel.textContent = lines.slice(-9).join("\\n");
+    };
+    debugLog("Scena ruošiama");
+
+    let cleanup = () => { arButton.remove(); debugPanel.remove(); };
     let active = true;
 
     const start = async () => {
@@ -926,20 +948,35 @@ export default function VRShooter() {
 
 
       arButton.addEventListener("click", async () => {
+        debugLog("01 | Paspaudimas gautas");
+        arButton.textContent = "TIKRINAMA VR...";
         const xr = (navigator as any).xr;
+        debugLog("02 | navigator.xr: " + (xr ? "YRA" : "NĖRA"));
         if (!xr) {
           setStatus("VR nepalaikomas. Bandyk Meta Quest Browser.");
+          debugLog("STOP | Naršyklė neturi WebXR API");
+          arButton.textContent = "VR NEPALAIKOMAS";
           return;
         }
         try {
+          debugLog("03 | Tikrinamas immersive-vr palaikymas");
           const supported = await xr.isSessionSupported("immersive-vr");
+          debugLog("04 | immersive-vr palaikomas: " + supported);
           if (!supported) {
             setStatus("Šis įrenginys nepalaiko WebXR VR režimo.");
+            debugLog("STOP | immersive-vr nepalaikomas");
+            arButton.textContent = "VR NEPALAIKOMAS";
             return;
           }
+          debugLog("05 | Prašoma VR sesijos (requestSession)");
           const session = await xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor"] });
+          debugLog("06 | VR sesija gauta");
+          debugLog("07 | Prijungiama Three.js XR");
           await renderer.xr.setSession(session);
+          debugLog("08 | Three.js XR prijungtas");
+          debugLog("09 | Prašoma local-floor reference space");
           const refSpace = await session.requestReferenceSpace("local-floor");
+          debugLog("10 | local-floor gautas");
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           const grips = [renderer.xr.getControllerGrip(0), renderer.xr.getControllerGrip(1)];
           grips.forEach((grip: any, index: number) => {
@@ -1056,7 +1093,9 @@ export default function VRShooter() {
           (renderer as any).userData = { arReferenceSpace: refSpace, controllers, grips, libraryMenu: grips[0]?.children?.find((child: any) => child.userData?.libraryMenu) || null, libraryMiddleFinger: leftHandModel.userData.middleFinger, wasBPressed: false };
           spawnButton.style.display = "block";
           toolPanel.style.display = "flex";
+          debugLog("11 | Valdikliai ir rankos paruošti");
           arButton.style.display = "none";
+          debugPanel.style.display = "none";
           currentHitMatrix = new THREE.Matrix4().makeTranslation(0, 0, -3);
           if (!hasSpawnedFirst) { spawnAtCurrentHit(); hasSpawnedFirst = true; }
           setStatus("Virtualus kambarys paruoštas. Visi daiktai atsiranda kambario viduje.");
@@ -1070,7 +1109,12 @@ export default function VRShooter() {
           });
         } catch (error) {
           console.error("AR start failed:", error);
-          setStatus("Nepavyko paleisti AR. Patikrink kameros leidimą ir WebXR palaikymą.");
+          const detail = error instanceof Error ? error.name + ": " + error.message : String(error);
+          debugLog("KLAIDA | " + detail);
+          arButton.textContent = "KLAIDA – BANDYK DAR KARTĄ";
+          arButton.style.display = "block";
+          debugPanel.style.display = "block";
+          setStatus("VR paleidimo klaida: " + detail);
         }
       });
 
@@ -1078,6 +1122,7 @@ export default function VRShooter() {
       arButton.textContent = "START VR";
       arButton.disabled = false;
       arButton.style.opacity = "1";
+      debugLog("00 | Scena paruošta. Laukiama START VR paspaudimo");
       host.appendChild(spawnButton);
       host.appendChild(toolPanel);
       setArReady(true);
