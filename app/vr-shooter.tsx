@@ -53,6 +53,63 @@ export default function VRShooter() {
       const tempMatrix = new THREE.Matrix4();
       const cameraRight = new THREE.Vector3();
       const cameraForward = new THREE.Vector3();
+
+      // First-person avatar: the headset is the head, this is the visible body.
+      playerRig.position.y = 0.5;
+      const avatarBody = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.82 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263448, roughness: 0.9 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99a70, roughness: 0.8 });
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.48, 5, 12), bodyMat);
+      torso.position.set(0, 1.02, 0);
+      avatarBody.add(torso);
+      const hips = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.22), pantsMat);
+      hips.position.set(0, 0.66, 0);
+      avatarBody.add(hips);
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.48, 4, 10), pantsMat);
+        leg.position.set(side * 0.105, 0.30, 0);
+        avatarBody.add(leg);
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), bodyMat);
+        shoulder.position.set(side * 0.27, 1.28, 0);
+        avatarBody.add(shoulder);
+      }
+      playerRig.add(avatarBody);
+      const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.8 });
+      const armMeshes = [-1, 1].map(() => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1, 10), armMaterial);
+        scene.add(arm);
+        return arm;
+      });
+      const updateAvatarArms = (controllers: any[]) => {
+        [-1, 1].forEach((side, index) => {
+          const controller = controllers[index];
+          if (!controller) return;
+          const shoulder = playerRig.localToWorld(new THREE.Vector3(side * 0.27, 1.28, 0));
+          const hand = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
+          const delta = hand.clone().sub(shoulder);
+          armMeshes[index].position.copy(shoulder).add(hand).multiplyScalar(0.5);
+          armMeshes[index].quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.clone().normalize());
+          armMeshes[index].scale.y = Math.max(0.15, delta.length());
+        });
+      };
+      const makeControllerHand = () => {
+        const hand = new THREE.Group();
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.12, 0.07), skinMat);
+        hand.add(palm);
+        for (let i = 0; i < 4; i++) {
+          const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.065, 3, 6), skinMat);
+          finger.position.set((i - 1.5) * 0.023, -0.005, -0.065);
+          finger.rotation.x = -0.22;
+          hand.add(finger);
+        }
+        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.045, 3, 6), skinMat);
+        thumb.position.set(-0.068, -0.015, -0.005);
+        thumb.rotation.z = -0.8;
+        hand.add(thumb);
+        return hand;
+      };
+
       const makeStickman = () => {
         const person = new THREE.Group();
         const skin = new THREE.MeshStandardMaterial({ color: 0xffc28b, roughness: 0.8 });
@@ -351,6 +408,7 @@ export default function VRShooter() {
           const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
           controllers.forEach((controller: any) => {
             scene.add(controller);
+            controller.add(makeControllerHand());
             controller.addEventListener("selectstart", () => {
               tempMatrix.identity().extractRotation(controller.matrixWorld);
               raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
@@ -448,6 +506,7 @@ export default function VRShooter() {
               playerRig.position.addScaledVector(cameraForward, -moveY * walkSpeed * dt);
             }
           }
+          updateAvatarArms(controllers);
           controllers.forEach((controller: any) => {
             const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
             previousControllerPositions.set(controller, position);
