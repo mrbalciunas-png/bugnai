@@ -874,7 +874,7 @@ export default function VRShooter() {
         position: "fixed", left: "50%", bottom: "28px", transform: "translateX(-50%)",
         padding: "15px 28px", border: "0", borderRadius: "999px",
         background: "#16a34a", color: "white", font: "800 16px system-ui",
-        boxShadow: "0 8px 30px #0006", cursor: "pointer", zIndex: "30"
+        boxShadow: "0 8px 30px #0006", cursor: "pointer", zIndex: "2147483647", touchAction: "manipulation", minWidth: "180px"
       });
 
       const spawnButton = document.createElement("button");
@@ -1072,7 +1072,8 @@ export default function VRShooter() {
         }
       });
 
-      host.appendChild(arButton);
+      // Keep the VR entry button outside the clipped WebGL host so it remains visible in Quest Browser.
+      document.body.appendChild(arButton);
       host.appendChild(spawnButton);
       host.appendChild(toolPanel);
       setArReady(true);
