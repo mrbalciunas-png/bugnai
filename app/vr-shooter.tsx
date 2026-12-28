@@ -411,6 +411,7 @@ export default function VRShooter() {
           scene.add(person);
           spawned.push(person);
           setSpawnCount(spawned.length);
+          playGameSound("spawn");
           return person;
         }
         const group = new THREE.Group();
@@ -481,6 +482,7 @@ export default function VRShooter() {
         group.userData.kind = kind;
         scene.add(group);
         props.push(group);
+        playGameSound("spawn");
         return group;
       };
 
@@ -564,6 +566,49 @@ export default function VRShooter() {
           oscillator.stop(now + 0.21);
         } catch (error) {
           console.warn("Impact sound unavailable", error);
+        }
+      };
+
+      const playGameSound = (type: "spawn" | "grab" | "throw" | "select") => {
+        try {
+          const AudioContextCtor = (window as any).AudioContext || (window as any).webkitAudioContext;
+          if (!AudioContextCtor) return;
+          const audioContext: AudioContext = impactAudio || new AudioContextCtor();
+          impactAudio = audioContext;
+          if (audioContext.state === "suspended") void audioContext.resume();
+          const now = audioContext.currentTime;
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          const filter = audioContext.createBiquadFilter();
+          oscillator.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioContext.destination);
+          if (type === "spawn") {
+            oscillator.type = "sine";
+            oscillator.frequency.setValueAtTime(420, now);
+            oscillator.frequency.exponentialRampToValueAtTime(880, now + 0.13);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.16, now + 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            oscillator.start(now); oscillator.stop(now + 0.21);
+          } else if (type === "throw") {
+            oscillator.type = "sawtooth";
+            oscillator.frequency.setValueAtTime(260, now);
+            oscillator.frequency.exponentialRampToValueAtTime(70, now + 0.18);
+            filter.type = "lowpass"; filter.frequency.setValueAtTime(900, now);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+            oscillator.start(now); oscillator.stop(now + 0.2);
+          } else {
+            oscillator.type = "square";
+            oscillator.frequency.setValueAtTime(type === "grab" ? 190 : 620, now);
+            oscillator.frequency.exponentialRampToValueAtTime(type === "grab" ? 130 : 920, now + 0.055);
+            gain.gain.setValueAtTime(0.07, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+            oscillator.start(now); oscillator.stop(now + 0.08);
+          }
+        } catch (error) {
+          console.warn("Game sound unavailable", error);
         }
       };
 
@@ -664,13 +709,13 @@ export default function VRShooter() {
               const wristMenu = new THREE.Group();
               wristMenu.position.set(0.02, 0.13, -0.08);
               wristMenu.rotation.x = -0.45;
-              const panel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.018), new THREE.MeshStandardMaterial({color:0x101b2c, roughness:0.6, metalness:0.2}));
+              const panel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.024), new THREE.MeshStandardMaterial({color:0x101b2c, roughness:0.6, metalness:0.2}));
               wristMenu.add(panel);
               const buttons: any[] = [];
               libraryItems.forEach(([label, kind], i) => {
                 const col = i % 2, row = Math.floor(i / 2);
-                const buttonMesh = new THREE.Mesh(new THREE.BoxGeometry(0.115,0.043,0.025), new THREE.MeshStandardMaterial({color:0x287aaf, emissive:0x09243a}));
-                buttonMesh.position.set(col===0?-0.068:0.068,0.155-row*0.049,0.022);
+                const buttonMesh = new THREE.Mesh(new THREE.BoxGeometry(0.145,0.052,0.04), new THREE.MeshStandardMaterial({color:0x287aaf, emissive:0x09243a}));
+                buttonMesh.position.set(col===0?-0.082:0.082,0.19-row*0.054,0.028);
                 buttonMesh.userData.spawnKind = kind;
                 wristMenu.add(buttonMesh);
                 buttons.push(buttonMesh);
@@ -679,8 +724,8 @@ export default function VRShooter() {
                 const ctx=canvas.getContext("2d");
                 if(ctx){ctx.fillStyle="#ffffff";ctx.font="bold 44px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,128,48);}
                 const texture = new THREE.CanvasTexture(canvas);
-                const textMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.105,0.034),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false}));
-                textMesh.position.copy(buttonMesh.position).add(new THREE.Vector3(0,0,0.014));
+                const textMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.132,0.04),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false}));
+                textMesh.position.copy(buttonMesh.position).add(new THREE.Vector3(0,0,0.022));
                 wristMenu.add(textMesh);
               });
               grip.add(wristMenu);
@@ -707,10 +752,28 @@ export default function VRShooter() {
               props.forEach((prop) => prop.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
               const menuButtons = controllerMenuButtons[controllers.indexOf(controller)] || [];
               const intersections = raycaster.intersectObjects([...meshes, ...menuButtons], false);
-              if (intersections.length && menuButtons.includes(intersections[0].object)) {
-                const itemKind = intersections[0].object.userData.spawnKind;
+              // Wrist buttons can be hard to hit with controller rays in Quest, so also
+              // accept a generous 3D ray-to-button distance around each button center.
+              let libraryButton: any = intersections.find((hit: any) => menuButtons.includes(hit.object))?.object || null;
+              if (!libraryButton && menuButtons.length) {
+                let nearestAlongRay = Infinity;
+                for (const button of menuButtons) {
+                  button.updateWorldMatrix(true, false);
+                  const center = button.getWorldPosition(new THREE.Vector3());
+                  const along = center.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction);
+                  if (along < 0 || along > 1.15 || along >= nearestAlongRay) continue;
+                  const closest = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, along);
+                  if (center.distanceTo(closest) < 0.14) {
+                    nearestAlongRay = along;
+                    libraryButton = button;
+                  }
+                }
+              }
+              if (libraryButton) {
+                const itemKind = libraryButton.userData.spawnKind;
                 const spawnPoint = camera.getWorldPosition(new THREE.Vector3()).add(cameraForward.set(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(1.25));
                 spawnLibraryItem(itemKind, spawnPoint);
+                playGameSound("select");
                 setStatus("Library: sukurtas " + itemKind.toUpperCase());
                 return;
               }
@@ -735,6 +798,7 @@ export default function VRShooter() {
                 while (target.parent && !spawned.includes(target) && !props.includes(target)) target = target.parent;
                 if (spawned.includes(target) || props.includes(target)) {
                   grabbed.set(controller, target);
+                  playGameSound("grab");
                   controller.attach(target);
                   target.userData.velocity = new THREE.Vector3();
                   setStatus("Paimtas! Pajudink pultelį ir atleisk gaiduką, kad mestum.");
@@ -748,6 +812,7 @@ export default function VRShooter() {
               const current = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
               const previous = previousControllerPositions.get(controller) || current.clone();
               person.userData.velocity = current.sub(previous).multiplyScalar(5);
+              playGameSound("throw");
               grabbed.delete(controller);
               setStatus("Mesk į aptiktą stalą ar kitą paviršių!");
             });
