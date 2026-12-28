@@ -252,14 +252,51 @@ export default function VRShooter() {
       const makeRoom = (origin: any, right: any, forward: any) => {
         const room = new THREE.Group();
         room.position.copy(origin);
+        // Subtle procedural plaster and oak textures keep the room from looking like flat game geometry.
+        const makePatternTexture = (kind: "plaster" | "wood") => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 512; canvas.height = 512;
+          const ctx = canvas.getContext("2d")!;
+          if (kind === "plaster") {
+            ctx.fillStyle = "#e9e3d8"; ctx.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 18000; i++) {
+              const x = Math.random() * 512, y = Math.random() * 512;
+              const alpha = Math.random() * 0.09;
+              ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(80,70,55,${alpha})`;
+              ctx.fillRect(x, y, 1 + Math.random() * 2, 1 + Math.random() * 2);
+            }
+          } else {
+            ctx.fillStyle = "#98683f"; ctx.fillRect(0, 0, 512, 512);
+            for (let row = 0; row < 8; row++) {
+              const y = row * 64;
+              ctx.fillStyle = row % 2 ? "#a8794e" : "#8e603b";
+              ctx.fillRect(0, y + 2, 512, 60);
+              ctx.strokeStyle = "rgba(48,27,13,0.28)"; ctx.lineWidth = 2;
+              ctx.strokeRect(1, y + 2, 510, 60);
+              for (let line = 0; line < 18; line++) {
+                const yy = y + 5 + Math.random() * 54;
+                ctx.strokeStyle = `rgba(54,31,16,${Math.random() * 0.16})`;
+                ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, yy);
+                ctx.bezierCurveTo(150, yy - 5, 340, yy + 5, 512, yy); ctx.stroke();
+              }
+            }
+          }
+          const texture = new THREE.CanvasTexture(canvas);
+          texture.colorSpace = THREE.SRGBColorSpace;
+          texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+          texture.anisotropy = 4;
+          return texture;
+        };
+        const plasterTexture = makePatternTexture("plaster");
+        const woodTexture = makePatternTexture("wood");
         const wallMats = [
-          new THREE.MeshStandardMaterial({ color: 0xf2cf45, roughness: 0.92, side: THREE.DoubleSide }),
-          new THREE.MeshStandardMaterial({ color: 0x277fc4, roughness: 0.92, side: THREE.DoubleSide }),
-          new THREE.MeshStandardMaterial({ color: 0xf0d45d, roughness: 0.92, side: THREE.DoubleSide }),
-          new THREE.MeshStandardMaterial({ color: 0x347fb4, roughness: 0.92, side: THREE.DoubleSide })
+          new THREE.MeshStandardMaterial({ color: 0xf2cf45, map: plasterTexture, roughness: 0.96, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({ color: 0x277fc4, map: plasterTexture, roughness: 0.96, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({ color: 0xf0d45d, map: plasterTexture, roughness: 0.96, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({ color: 0x347fb4, map: plasterTexture, roughness: 0.96, side: THREE.DoubleSide })
         ];
-        const edgeMat = new THREE.LineBasicMaterial({ color: 0x58c9ff, transparent: true, opacity: 0.9 });
-        const floorMat = new THREE.MeshStandardMaterial({ color: 0x35485d, roughness: 0.92 });
+        const edgeMat = new THREE.LineBasicMaterial({ color: 0x58c9ff, transparent: true, opacity: 0.25 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: woodTexture, roughness: 0.78 });
         const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), floorMat);
         floor.rotation.x = -Math.PI / 2;
         floor.position.y = 0;
@@ -295,6 +332,40 @@ export default function VRShooter() {
         windowGroup.add(mullion);
         windowGroup.position.set(2.2, 1.85, -5.88);
         room.add(windowGroup);
+        // Curtain rails, soft fabric panels and a sill make the window feel built into the wall.
+        const curtainMat = new THREE.MeshStandardMaterial({ color: 0xf1e8d8, roughness: 1, side: THREE.DoubleSide });
+        const curtainRail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.85, 10), frameMat);
+        curtainRail.rotation.z = Math.PI / 2;
+        curtainRail.position.set(2.2, 2.48, -5.79);
+        room.add(curtainRail);
+        for (const side of [-1, 1]) {
+          const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.2, 0.055), curtainMat);
+          curtain.position.set(2.2 + side * 0.72, 1.83, -5.78);
+          room.add(curtain);
+        }
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.07, 0.18), trimMat);
+        sill.position.set(2.2, 1.27, -5.78);
+        room.add(sill);
+        // A proper interior door with casing, recessed panels and a metal handle.
+        const doorGroup = new THREE.Group();
+        const doorMat = new THREE.MeshStandardMaterial({ color: 0x805536, roughness: 0.76 });
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.12, 0.09), doorMat);
+        door.position.y = 1.06;
+        doorGroup.add(door);
+        const panelMat = new THREE.MeshStandardMaterial({ color: 0x986b47, roughness: 0.8 });
+        for (const y of [0.58, 1.55]) {
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.025), panelMat);
+          panel.position.set(0, y, 0.058);
+          doorGroup.add(panel);
+        }
+        const handle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshStandardMaterial({ color: 0xc5a45f, metalness: 0.8, roughness: 0.25 }));
+        handle.position.set(0.32, 1.0, 0.12);
+        doorGroup.add(handle);
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.28, 0.12), trimMat);
+        doorFrame.position.set(0, 1.14, -0.035);
+        doorGroup.add(doorFrame);
+        doorGroup.position.set(-4.65, 0, -5.82);
+        room.add(doorGroup);
         const sofaMat = new THREE.MeshStandardMaterial({ color: 0x526d7d, roughness: 0.95 });
         const sofa = new THREE.Group();
         const seat = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.28, 0.68), sofaMat);
@@ -313,6 +384,40 @@ export default function VRShooter() {
         }
         sofa.position.set(0, 0, 4.35);
         room.add(sofa);
+        // Individual seat and back cushions, piping and throw pillows.
+        const cushionMat = new THREE.MeshStandardMaterial({ color: 0x78909a, roughness: 0.98 });
+        for (const x of [-0.52, 0, 0.52]) {
+          const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.14, 0.57), cushionMat);
+          cushion.position.set(x, 0.61, 4.34);
+          room.add(cushion);
+        }
+        for (const x of [-0.55, 0.55]) {
+          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.16), new THREE.MeshStandardMaterial({ color: x < 0 ? 0xc9a879 : 0x8eabb0, roughness: 1 }));
+          pillow.position.set(x, 0.92, 4.16);
+          pillow.rotation.z = x < 0 ? -0.12 : 0.12;
+          room.add(pillow);
+        }
+        // Low coffee table and television console across from the sofa.
+        const coffee = new THREE.Group();
+        const coffeeTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 0.72), woodTop);
+        coffeeTop.position.y = 0.42;
+        coffee.add(coffeeTop);
+        for (const x of [-0.58, 0.58]) for (const z of [-0.27, 0.27]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.4, 0.055), frameMat);
+          leg.position.set(x, 0.2, z);
+          coffee.add(leg);
+        }
+        coffee.position.set(0, 0, 2.8);
+        room.add(coffee);
+        const tvConsole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.42), cabinetMat);
+        tvConsole.position.set(0, 0.22, 0.1);
+        room.add(tvConsole);
+        const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.02, 0.09), darkWood);
+        tvFrame.position.set(0, 1.12, -0.13);
+        room.add(tvFrame);
+        const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.89), new THREE.MeshStandardMaterial({ color: 0x101923, emissive: 0x172b3b, emissiveIntensity: 0.18, roughness: 0.22 }));
+        tvScreen.position.set(0, 1.12, -0.078);
+        room.add(tvScreen);
         const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.06, 16), frameMat);
         lampBase.position.set(4.7, 0.04, 4.2);
         room.add(lampBase);
@@ -325,11 +430,20 @@ export default function VRShooter() {
         const lampLight = new THREE.PointLight(0xffd49a, 1.1, 4);
         lampLight.position.set(4.7, 1.35, 4.2);
         room.add(lampLight);
-        const grid = new THREE.GridHelper(12, 32, 0x71869a, 0x465b70);
-        grid.position.y = 0.008;
-        (grid.material as any).transparent = true;
-        (grid.material as any).opacity = 0.28;
-        room.add(grid);
+        // Real wooden floorboards replace the editor-like grid. Thin seams add depth.
+        const floorSeams = new THREE.Group();
+        const seamMat = new THREE.MeshStandardMaterial({ color: 0x49301f, roughness: 1 });
+        for (let z = -5.5; z <= 5.5; z += 0.5) {
+          const seam = new THREE.Mesh(new THREE.BoxGeometry(12, 0.004, 0.008), seamMat);
+          seam.position.set(0, 0.006, z);
+          floorSeams.add(seam);
+        }
+        for (let x = -5.5; x <= 5.5; x += 1.5) for (let z = -5.75; z <= 5.75; z += 1.0) {
+          const endSeam = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.004, 0.5), seamMat);
+          endSeam.position.set(x, 0.006, z);
+          floorSeams.add(endSeam);
+        }
+        room.add(floorSeams);
         const wallSpecs = [
           { x: 0, z: -6, ry: 0 },
           { x: 0, z: 6, ry: 0 },
