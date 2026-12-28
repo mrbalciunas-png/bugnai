@@ -35,6 +35,7 @@ export default function VRShooter() {
       scene.add(light);
 
       const spawned: any[] = [];
+      const props: any[] = [];
       const grabbed = new Map<any, any>();
       const previousControllerPositions = new Map<any, any>();
       const splatterParticles: any[] = [];
@@ -116,6 +117,57 @@ export default function VRShooter() {
       let currentHitMatrix: any = null;
       let hasSpawnedFirst = false;
 
+      const makeTableAndProps = (floorPoint: any, right: any, forward: any) => {
+        const table = new THREE.Group();
+        const wood = new THREE.MeshStandardMaterial({ color: 0x9a6035, roughness: 0.82 });
+        const darkWood = new THREE.MeshStandardMaterial({ color: 0x654024, roughness: 0.9 });
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.09, 0.72), wood);
+        top.position.y = 0.76;
+        table.add(top);
+        for (const x of [-0.52, 0.52]) for (const z of [-0.27, 0.27]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.74, 0.075), darkWood);
+          leg.position.set(x, 0.37, z);
+          table.add(leg);
+        }
+        table.position.copy(floorPoint).addScaledVector(right, -0.72).addScaledVector(forward, 0.92);
+        scene.add(table);
+
+        const createProp = (kind: string, position: any) => {
+          const group = new THREE.Group();
+          const handleMat = new THREE.MeshStandardMaterial({ color: 0x8b552f, roughness: 0.8 });
+          const color = kind === "bat" ? 0x35c96f : kind === "hammer" ? 0xf4ad28 : 0xec62a5;
+          const accent = new THREE.MeshStandardMaterial({ color, roughness: 0.58 });
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.34, 12), handleMat);
+          handle.position.y = 0.17;
+          group.add(handle);
+          if (kind === "bat") {
+            const head = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.38, 14), accent);
+            head.position.y = 0.51;
+            group.add(head);
+          } else if (kind === "hammer") {
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.14, 0.14), accent);
+            head.position.y = 0.39;
+            group.add(head);
+          } else {
+            const glove = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), accent);
+            glove.position.y = 0.39;
+            group.add(glove);
+            const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.13, 12), handleMat);
+            cuff.position.y = 0.22;
+            group.add(cuff);
+          }
+          group.position.copy(position);
+          group.position.y += 0.81;
+          group.userData.velocity = null;
+          group.userData.kind = kind;
+          scene.add(group);
+          props.push(group);
+        };
+        createProp("bat", table.position.clone().add(new THREE.Vector3(-0.38, 0, -0.12)));
+        createProp("hammer", table.position.clone().add(new THREE.Vector3(0, 0, -0.12)));
+        createProp("glove", table.position.clone().add(new THREE.Vector3(0.38, 0, -0.12)));
+      };
+
       const spawnAtCurrentHit = () => {
         if (!currentHitMatrix) {
           setStatus("Pirmiausia nukreipk kamerą į grindis, kol pasirodys žalias žiedas.");
@@ -136,9 +188,12 @@ export default function VRShooter() {
         person.position.addScaledVector(cameraForward, 0.72);
         scene.add(person);
         spawned.push(person);
+        if (props.length === 0) makeTableAndProps(floorMatrixPosition(floorMatrix), cameraRight, cameraForward);
         setSpawnCount(spawned.length);
-        setStatus("Stick man šalia tavęs! Nukreipk pultelį į jį ir spausk gaiduką, kad paimtum.");
+        setStatus("Šalia tavęs atsirado veikėjas ir stalas su 3 įrankiais. Paimk daiktą gaiduku!");
       };
+
+      const floorMatrixPosition = (matrix: any) => new THREE.Vector3().setFromMatrixPosition(matrix);
 
       const paintMesh = (mesh: any, color: string) => {
         if (!paintedMeshes.has(mesh)) {
@@ -258,6 +313,7 @@ export default function VRShooter() {
               raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
               const meshes: any[] = [];
               spawned.forEach((person) => person.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
+              props.forEach((prop) => prop.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
               const intersections = raycaster.intersectObjects(meshes, false);
               if (intersections.length && activeTool !== "grab") {
                 const hit = intersections[0];
@@ -274,8 +330,8 @@ export default function VRShooter() {
               }
               if (intersections.length) {
                 let target = intersections[0].object;
-                while (target.parent && !spawned.includes(target)) target = target.parent;
-                if (spawned.includes(target)) {
+                while (target.parent && !spawned.includes(target) && !props.includes(target)) target = target.parent;
+                if (spawned.includes(target) || props.includes(target)) {
                   grabbed.set(controller, target);
                   controller.attach(target);
                   target.userData.velocity = new THREE.Vector3();
@@ -364,7 +420,7 @@ export default function VRShooter() {
           }
         }
         // Detect real-world planes such as tabletops and walls when WebXR supports it.
-        spawned.forEach((person) => {
+        [...spawned, ...props].forEach((person) => {
           if (Array.from(grabbed.values()).includes(person)) return;
           const velocity = person.userData.velocity;
           if (!velocity || velocity.lengthSq() < 0.00001) return;
@@ -394,8 +450,9 @@ export default function VRShooter() {
             impacted = true;
             break;
           }
-          if (person.position.y < floorY) {
-            person.position.y = floorY;
+          const restingY = props.includes(person) ? floorY + 0.81 : floorY;
+          if (person.position.y < restingY) {
+            person.position.y = restingY;
             if (!impacted && velocity.length() > 0.75) makeSplatter(person.position.clone());
             velocity.y = Math.abs(velocity.y) * 0.12;
             velocity.x *= 0.35;
