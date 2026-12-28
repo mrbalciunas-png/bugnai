@@ -403,7 +403,6 @@ export default function VRShooter() {
             toolPanel.style.display = "none";
             setStatus("AR baigtas. Gali paleisti iš naujo.");
           });
-          (renderer as any).userData = { arReferenceSpace: refSpace };
         } catch (error) {
           console.error("AR start failed:", error);
           setStatus("Nepavyko paleisti AR. Patikrink kameros leidimą ir WebXR palaikymą.");
@@ -418,7 +417,7 @@ export default function VRShooter() {
       const controllerHitSources: any[] = [];
       renderer.setAnimationLoop((_: number, frame: any) => {
         const dt = Math.min(physicsClock.getDelta(), 0.04);
-        if (frame && hitTestSource) {
+        if (frame) {
           const session = renderer.xr.getSession();
           const referenceSpace = (renderer as any).userData?.arReferenceSpace;
           const controllers = (renderer as any).userData?.controllers || [];
