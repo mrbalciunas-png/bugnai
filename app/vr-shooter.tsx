@@ -380,15 +380,6 @@ export default function VRShooter() {
         const delta = Math.min(clock.getDelta(), 0.05);
         leftController.updateMatrixWorld(true);
         rightController.updateMatrixWorld(true);
-        leftController.getWorldPosition(leftHandPosition);
-        rightController.getWorldPosition(rightHandPosition);
-        if (holdingController) {
-          const currentHand = new THREE.Vector3();
-          holdingController.getWorldPosition(currentHand);
-          handVelocity.copy(currentHand).sub(lastHandPosition).divideScalar(Math.max(delta, 0.001));
-          lastHandPosition.copy(currentHand);
-        }
-
         const sticks = [leftStick, rightStick];
         sticks.forEach((stick, index) => {
           stick.getWorldPosition(stickTips[index]);
@@ -417,12 +408,6 @@ export default function VRShooter() {
       animationStarted = true;
 
       cleanup = () => {
-        [leftRay, rightRay].forEach((controller) => {
-          controller.removeEventListener("squeezestart", () => grabFrom(controller));
-          controller.removeEventListener("squeezeend", releaseHeld);
-          controller.removeEventListener("selectstart", () => grabFrom(controller));
-          controller.removeEventListener("selectend", releaseHeld);
-        });
         window.removeEventListener("resize", onResize);
           vrButton.removeEventListener("click", enterVR);
         renderer.setAnimationLoop(null);
