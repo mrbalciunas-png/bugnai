@@ -212,6 +212,67 @@ export default function VRShooter() {
         floor.rotation.x = -Math.PI / 2;
         floor.position.y = 0;
         room.add(floor);
+
+        // Furnished living-room details: rug, skirting, window, framed art and warm lamps.
+        const rug = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.025, 1.65), new THREE.MeshStandardMaterial({ color: 0x8c5360, roughness: 1 }));
+        rug.position.set(0, 0.018, 0.35);
+        room.add(rug);
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0xe4d8c6, roughness: 0.85 });
+        for (const [x, z, sx, sz] of [[0, -2.94, 6, 0.08], [0, 2.94, 6, 0.08], [-2.94, 0, 0.08, 6], [2.94, 0, 0.08, 6]] as number[][]) {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.16, sz), trimMat);
+          trim.position.set(x, 0.08, z);
+          room.add(trim);
+        }
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x6a452d, roughness: 0.75 });
+        const artMat = new THREE.MeshStandardMaterial({ color: 0x4f8190, roughness: 0.9 });
+        const picture = new THREE.Group();
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.72, 0.07), frameMat);
+        const art = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.57), artMat);
+        art.position.z = 0.041;
+        picture.add(frame, art);
+        picture.position.set(-1.25, 1.95, -2.88);
+        room.add(picture);
+        const windowGroup = new THREE.Group();
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.05), new THREE.MeshStandardMaterial({ color: 0x8ec9e8, emissive: 0x24465a, roughness: 0.25 }));
+        windowGroup.add(glass);
+        const windowFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.18, 0.08), frameMat);
+        windowFrame.position.z = -0.035;
+        windowGroup.add(windowFrame);
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.08, 0.1), trimMat);
+        mullion.position.z = 0.035;
+        windowGroup.add(mullion);
+        windowGroup.position.set(1.25, 1.85, -2.88);
+        room.add(windowGroup);
+        const sofaMat = new THREE.MeshStandardMaterial({ color: 0x526d7d, roughness: 0.95 });
+        const sofa = new THREE.Group();
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.28, 0.68), sofaMat);
+        seat.position.y = 0.42;
+        sofa.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.72, 0.2), sofaMat);
+        back.position.set(0, 0.78, -0.25);
+        sofa.add(back);
+        for (const x of [-0.82, 0.82]) {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 0.68), sofaMat);
+          arm.position.set(x, 0.62, 0);
+          sofa.add(arm);
+          const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.18, 8), frameMat);
+          foot.position.set(x * 0.82, 0.09, 0.22);
+          sofa.add(foot);
+        }
+        sofa.position.set(0, 0, 2.05);
+        room.add(sofa);
+        const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.06, 16), frameMat);
+        lampBase.position.set(2.25, 0.04, 1.8);
+        room.add(lampBase);
+        const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.25, 10), frameMat);
+        lampStem.position.set(2.25, 0.68, 1.8);
+        room.add(lampStem);
+        const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 0.32, 16), new THREE.MeshStandardMaterial({ color: 0xf0d6a0, emissive: 0x6b4218, emissiveIntensity: 0.25 }));
+        shade.position.set(2.25, 1.38, 1.8);
+        room.add(shade);
+        const lampLight = new THREE.PointLight(0xffd49a, 1.1, 4);
+        lampLight.position.set(2.25, 1.35, 1.8);
+        room.add(lampLight);
         const grid = new THREE.GridHelper(6, 24, 0x71869a, 0x465b70);
         grid.position.y = 0.008;
         (grid.material as any).transparent = true;
@@ -337,6 +398,34 @@ export default function VRShooter() {
             material.emissiveIntensity = activeTool === "spray" ? 0.12 : 0.04;
           }
         });
+      };
+
+      let impactAudio: AudioContext | null = null;
+      const playImpactSound = (strength: number) => {
+        try {
+          const AudioContextCtor = (window as any).AudioContext || (window as any).webkitAudioContext;
+          if (!AudioContextCtor) return;
+          impactAudio = impactAudio || new AudioContextCtor();
+          if (impactAudio.state === "suspended") void impactAudio.resume();
+          const now = impactAudio.currentTime;
+          const oscillator = impactAudio.createOscillator();
+          const gain = impactAudio.createGain();
+          const filter = impactAudio.createBiquadFilter();
+          oscillator.type = "triangle";
+          oscillator.frequency.setValueAtTime(115 + Math.min(strength, 5) * 24, now);
+          oscillator.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+          filter.type = "lowpass";
+          filter.frequency.value = 650;
+          gain.gain.setValueAtTime(Math.min(0.28, 0.08 + strength * 0.035), now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          oscillator.connect(filter);
+          filter.connect(gain);
+          gain.connect(impactAudio.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.21);
+        } catch (error) {
+          console.warn("Impact sound unavailable", error);
+        }
       };
 
       const makeSplatter = (origin: any) => {
@@ -562,8 +651,42 @@ export default function VRShooter() {
           if (Array.from(grabbed.values()).includes(person)) return;
           const velocity = person.userData.velocity;
           if (!velocity || velocity.lengthSq() < 0.00001) return;
+          const previousPosition = person.position.clone();
           velocity.y -= 3.8 * dt;
           person.position.addScaledVector(velocity, dt);
+
+          // Swept capsule collision: thrown props cannot tunnel through the humanoid.
+          if (props.includes(person)) {
+            for (const humanoid of spawned) {
+              const propCenter = person.position.clone().add(new THREE.Vector3(0, 0.38, 0));
+              const oldCenter = previousPosition.clone().add(new THREE.Vector3(0, 0.38, 0));
+              const bodyAxisStart = humanoid.position.clone().add(new THREE.Vector3(0, 0.16, 0));
+              const bodyAxisEnd = humanoid.position.clone().add(new THREE.Vector3(0, 1.34, 0));
+              const axis = bodyAxisEnd.clone().sub(bodyAxisStart);
+              const relativeStart = oldCenter.clone().sub(bodyAxisStart);
+              const relativeMove = propCenter.clone().sub(oldCenter);
+              const axisLengthSq = axis.lengthSq();
+              const tAxis = THREE.MathUtils.clamp(relativeStart.dot(axis) / axisLengthSq, 0, 1);
+              const closestStart = bodyAxisStart.clone().addScaledVector(axis, tAxis);
+              const relativeClosest = oldCenter.clone().sub(closestStart);
+              const moveLengthSq = relativeMove.lengthSq();
+              const tMove = moveLengthSq > 1e-8 ? THREE.MathUtils.clamp(-relativeClosest.dot(relativeMove) / moveLengthSq, 0, 1) : 0;
+              const sweptPoint = oldCenter.clone().addScaledVector(relativeMove, tMove);
+              const tBody = THREE.MathUtils.clamp(sweptPoint.clone().sub(bodyAxisStart).dot(axis) / axisLengthSq, 0, 1);
+              const closestBody = bodyAxisStart.clone().addScaledVector(axis, tBody);
+              const separation = sweptPoint.clone().sub(closestBody);
+              const hitRadius = person.userData.kind === "bat" ? 0.19 : 0.22;
+              if (separation.length() < hitRadius + 0.25) {
+                const normal = separation.lengthSq() > 1e-6 ? separation.normalize() : new THREE.Vector3(1, 0, 0);
+                person.position.copy(previousPosition).addScaledVector(normal, 0.025);
+                velocity.reflect(normal).multiplyScalar(0.42);
+                playImpactSound(velocity.length());
+                makeSplatter(closestBody.clone());
+                humanoid.userData.lastImpact = performance.now();
+                break;
+              }
+            }
+          }
           person.rotation.x += velocity.z * dt * 0.35;
           person.rotation.z -= velocity.x * dt * 0.35;
           const center = person.position.clone().add(new THREE.Vector3(0, 0.78, 0));
