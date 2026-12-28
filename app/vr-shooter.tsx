@@ -42,6 +42,7 @@ export default function VRShooter() {
       const props: any[] = [];
       const grabbed = new Map<any, any>();
       const previousControllerPositions = new Map<any, any>();
+      const controllerVelocities = new Map<any, any>();
       const splatterParticles: any[] = [];
       const physicsClock = new THREE.Clock();
       let floorY = 0;
@@ -130,12 +131,18 @@ export default function VRShooter() {
         // Mirror only across the palm width; never flip the fingers toward the wrist.
         handMesh.scale.x = isLeft ? 1 : -1;
         hand.add(handMesh);
-
+        const middleFinger = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.105, 5, 10), handMaterial);
+        middleFinger.rotation.x = Math.PI / 2;
+        middleFinger.position.set(0.012, 0.115, -0.285);
+        middleFinger.scale.y = 0.55;
+        middleFinger.visible = isLeft;
+        hand.add(middleFinger);
+        hand.userData.middleFinger = middleFinger;
         return hand;
       };
       const makeStickman = () => {
         const person = new THREE.Group();
-        person.userData.health = 100;
+        person.userData.health = 300;
         const skin = new THREE.MeshStandardMaterial({ color: 0xc98f6b, roughness: 0.72 });
         const shirt = new THREE.MeshStandardMaterial({ color: 0x354e68, roughness: 0.92 });
         const pants = new THREE.MeshStandardMaterial({ color: 0x252b35, roughness: 0.95 });
@@ -158,19 +165,19 @@ export default function VRShooter() {
           mesh.position.copy(start).add(end).multiplyScalar(0.5);
           mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
           person.add(mesh);
-          sphere(radius, material, a);
-          sphere(radius, material, b);
+          // Limb segments meet cleanly without round balloon-like joints.
         };
 
         // A simple, clearly readable sandbox-style humanoid, about 1.55 m tall.
-        const head = sphere(0.145, skin, [0, 1.40, 0]);
-        const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
+        const head = sphere(0.118, skin, [0, 1.40, 0]);
+        const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.121, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
         hairCap.position.set(0, 1.445, -0.005);
         person.add(hairCap);
         const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.13, 16), skin);
         neck.position.y = 1.22;
         person.add(neck);
-        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.42, 8, 20), shirt);
+        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.48, 8, 20), shirt);
+        torso.scale.set(1, 1.05, 0.82);
         torso.position.y = 0.91;
         person.add(torso);
         limb([-0.10, 0.69, 0], [-0.13, 0.12, 0], 0.065, pants);
@@ -184,8 +191,8 @@ export default function VRShooter() {
           shoe.position.set(x, 0.045, 0.12);
           person.add(shoe);
         }
-        const earL = sphere(0.035, skin, [-0.14, 1.40, 0]);
-        const earR = sphere(0.035, skin, [0.14, 1.40, 0]);
+        const earL = sphere(0.025, skin, [-0.115, 1.40, 0]);
+        const earR = sphere(0.025, skin, [0.115, 1.40, 0]);
         sphere(0.018, eyeMat, [-0.052, 1.43, 0.125]);
         sphere(0.018, eyeMat, [0.052, 1.43, 0.125]);
         const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), dark);
@@ -491,7 +498,7 @@ export default function VRShooter() {
 
       const damageHumanoid = (humanoid: any, point: any, amount: number) => {
         const now = performance.now();
-        if (now - (humanoid.userData.lastDamage || 0) < 420) return;
+        if (now - (humanoid.userData.lastDamage || 0) < 650) return false;
         humanoid.userData.lastDamage = now;
         humanoid.userData.health = Math.max(0, (humanoid.userData.health ?? 100) - amount);
         const canvas = document.createElement("canvas");
@@ -515,6 +522,7 @@ export default function VRShooter() {
         } else {
           setStatus("Žala: -" + amount + " HP · Liko " + humanoid.userData.health + " HP");
         }
+        return true;
       };
 
       const spawnAtCurrentHit = () => {
@@ -762,6 +770,7 @@ export default function VRShooter() {
           grips[1].add(rightHandModel);
           leftHandModel.position.set(0, -0.025, -0.035);
           rightHandModel.position.set(0, -0.025, -0.035);
+          (renderer as any).userData = { ...(renderer as any).userData, libraryMiddleFinger: leftHandModel.userData.middleFinger };
           controllers.forEach((controller: any) => {
             // Target-ray controllers share the same locomotion transform as the camera.
             playerRig.add(controller);
@@ -824,8 +833,10 @@ export default function VRShooter() {
               if (!person) return;
               scene.attach(person);
               const current = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
-              const previous = previousControllerPositions.get(controller) || current.clone();
-              person.userData.velocity = current.sub(previous).multiplyScalar(5);
+              const measuredVelocity = controllerVelocities.get(controller) || new THREE.Vector3();
+              person.userData.velocity = measuredVelocity.clone().multiplyScalar(1.35);
+              if (person.userData.velocity.length() > 12) person.userData.velocity.setLength(12);
+              if (person.userData.velocity.length() < 1.0) person.userData.velocity.set(0, 1.8, -2.2).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
               playGameSound("throw");
               grabbed.delete(controller);
               setStatus("Mesk į aptiktą stalą ar kitą paviršių!");
@@ -875,6 +886,8 @@ export default function VRShooter() {
               const libraryMenu = (renderer as any).userData?.libraryMenu;
               if (libraryMenu) {
                 libraryMenu.visible = !libraryMenu.visible;
+                const middleFinger = (renderer as any).userData?.libraryMiddleFinger;
+                if (middleFinger) middleFinger.scale.y = libraryMenu.visible ? 1.55 : 0.55;
                 setStatus(libraryMenu.visible ? "Library atidaryta — nukreipk pointerį į daiktą ir spausk gaiduką." : "Library uždaryta.");
                 playGameSound("select");
               }
@@ -907,6 +920,8 @@ export default function VRShooter() {
           updateAvatarArms(grips);
           controllers.forEach((controller: any) => {
             const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
+            const previousPosition = previousControllerPositions.get(controller);
+            if (previousPosition) controllerVelocities.set(controller, position.clone().sub(previousPosition).divideScalar(Math.max(dt, 0.001)));
             previousControllerPositions.set(controller, position);
             const held = grabbed.get(controller);
             if (held) {
@@ -918,7 +933,7 @@ export default function VRShooter() {
               const previousHeldCenter = held.userData.previousHeldCenter;
               const heldSpeed = previousHeldCenter ? heldCenter.distanceTo(previousHeldCenter) / Math.max(dt, 0.001) : 0;
               held.userData.previousHeldCenter = heldCenter.clone();
-              if (props.includes(held) && heldSpeed > 0.65) {
+              if (props.includes(held) && heldSpeed > 2.25 && performance.now() - (held.userData.lastSwingHit || 0) > 650) {
                 for (const humanoid of spawned) {
                   const bodyStart = humanoid.position.clone().add(new THREE.Vector3(0, 0.16, 0));
                   const bodyEnd = humanoid.position.clone().add(new THREE.Vector3(0, 1.34, 0));
@@ -926,11 +941,13 @@ export default function VRShooter() {
                   const along = THREE.MathUtils.clamp(heldCenter.clone().sub(bodyStart).dot(bodyAxis) / bodyAxis.lengthSq(), 0, 1);
                   const contactPoint = bodyStart.clone().addScaledVector(bodyAxis, along);
                   const distance = heldCenter.distanceTo(contactPoint);
-                  if (distance < 0.34) {
-                    const damage = Math.min(40, Math.max(5, Math.round(heldSpeed * 5)));
-                    damageHumanoid(humanoid, contactPoint, damage);
-                    makeSplatter(contactPoint);
-                    playImpactSound(heldSpeed);
+                  if (distance < 0.30) {
+                    const damage = Math.min(40, Math.max(5, Math.round((heldSpeed - 1.8) * 5)));
+                    if (damageHumanoid(humanoid, contactPoint, damage)) {
+                      held.userData.lastSwingHit = performance.now();
+                      makeSplatter(contactPoint);
+                      playImpactSound(heldSpeed);
+                    }
                     break;
                   }
                 }
