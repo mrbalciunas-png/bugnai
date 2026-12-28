@@ -61,7 +61,7 @@ export default function VRShooter() {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.xr.enabled = true;
-      renderer.xr.setReferenceSpaceType("local");
+      renderer.xr.setReferenceSpaceType("local-floor");
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.setClearColor(0x182536, 1);
       host.appendChild(renderer.domElement);
@@ -770,8 +770,6 @@ export default function VRShooter() {
 
       const spawnAtCurrentHit = () => {
         const floorMatrix = currentHitMatrix ? currentHitMatrix.clone() : new THREE.Matrix4().makeTranslation(0, 0, -3);
-        // Lower the entire virtual room and everything spawned on its floor.
-        floorMatrix.elements[13] -= 1.0;
         const person = makeStickman();
         person.position.setFromMatrixPosition(floorMatrix);
         floorY = person.position.y;
