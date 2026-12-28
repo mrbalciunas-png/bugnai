@@ -55,6 +55,7 @@ export default function VRShooter() {
       const cameraForward = new THREE.Vector3();
 
       // Only show tracked arms and hands; no torso, legs, or shoulders.
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99a70, roughness: 0.8, depthTest: false });
       const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2563a6, roughness: 0.8, depthTest: false });
       const armMeshes = [-1, 1].map(() => {
         const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1, 10), armMaterial);
