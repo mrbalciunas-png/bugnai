@@ -382,7 +382,11 @@ export default function VRShooter() {
         rightController.updateMatrixWorld(true);
         const sticks = [leftStick, rightStick];
         sticks.forEach((stick, index) => {
-          stick.getWorldPosition(stickTips[index]);
+          stickTips[index].copy(stick.localToWorld(new THREE.Vector3(0, 0, -0.465)));
+          if (stickPrevious[index].lengthSq() === 0) {
+            stickPrevious[index].copy(stickTips[index]);
+            return;
+          }
           const speed = stickTips[index].distanceTo(stickPrevious[index]) / Math.max(delta, 0.001);
           stickSpeed[index] = speed;
           stickPrevious[index].copy(stickTips[index]);
