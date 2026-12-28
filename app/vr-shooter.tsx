@@ -132,15 +132,6 @@ export default function VRShooter() {
 
         return hand;
       };
-      // Quest grip index ordering can differ across runtimes; swap the mirrored
-      // hand meshes so each controller shows the matching anatomical hand.
-      const leftHandModel = makeSimpleHand(false);
-      const rightHandModel = makeSimpleHand(true);
-      grips[0].add(leftHandModel);
-      grips[1].add(rightHandModel);
-      leftHandModel.position.set(0, -0.025, -0.035);
-      rightHandModel.position.set(0, -0.025, -0.035);
-
       const makeStickman = () => {
         const person = new THREE.Group();
         const skin = new THREE.MeshStandardMaterial({ color: 0xffc28b, roughness: 0.8 });
