@@ -130,20 +130,11 @@ export default function VRShooter() {
         outline.quadraticCurveTo(-0.102, 0.085, -0.092, 0.105);
         outline.quadraticCurveTo(-0.081, 0.123, -0.065, 0.110);
         outline.lineTo(-0.040, 0.078);
-        outline.lineTo(-0.029, 0.205);
-        outline.quadraticCurveTo(-0.028, 0.229, -0.016, 0.230);
-        outline.quadraticCurveTo(-0.004, 0.230, -0.003, 0.207);
-        outline.lineTo(0.001, 0.245);
-        outline.quadraticCurveTo(0.003, 0.264, 0.015, 0.262);
-        outline.quadraticCurveTo(0.027, 0.260, 0.026, 0.239);
-        outline.lineTo(0.028, 0.207);
-        outline.lineTo(0.033, 0.225);
-        outline.quadraticCurveTo(0.038, 0.243, 0.049, 0.238);
-        outline.quadraticCurveTo(0.060, 0.233, 0.055, 0.211);
-        outline.lineTo(0.049, 0.177);
-        outline.lineTo(0.055, 0.190);
-        outline.quadraticCurveTo(0.064, 0.204, 0.073, 0.194);
-        outline.quadraticCurveTo(0.082, 0.184, 0.074, 0.164);
+        // A compact palm base; the four fingers are separate rounded 3D meshes below.
+        outline.lineTo(-0.045, 0.105);
+        outline.quadraticCurveTo(-0.043, 0.119, -0.026, 0.120);
+        outline.lineTo(0.038, 0.120);
+        outline.quadraticCurveTo(0.060, 0.118, 0.060, 0.099);
         outline.lineTo(0.053, 0.105);
         outline.quadraticCurveTo(0.063, 0.080, 0.057, 0.055);
         outline.quadraticCurveTo(0.054, 0.025, 0.047, -0.005);
@@ -164,6 +155,31 @@ export default function VRShooter() {
         // Mirror only across the palm width; never flip the fingers toward the wrist.
         handMesh.scale.x = isLeft ? 1 : -1;
         hand.add(handMesh);
+        // Four distinct tapered fingers with rounded tips and real 3D volume.
+        const fingerSpecs = [
+          { x: -0.032, length: 0.112, radius: 0.0105 },
+          { x: -0.003, length: 0.132, radius: 0.0108 },
+          { x: 0.027, length: 0.119, radius: 0.0105 },
+          { x: 0.054, length: 0.096, radius: 0.0095 },
+        ];
+        fingerSpecs.forEach(({ x, length, radius }) => {
+          const finger = new THREE.Group();
+          const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(radius * 0.68, radius, length, 12, 1, false),
+            handMaterial
+          );
+          shaft.rotation.x = -Math.PI / 2;
+          shaft.position.z = -0.112 - length / 2;
+          finger.add(shaft);
+          const tip = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.68, 12, 10), handMaterial);
+          tip.position.z = -0.112 - length;
+          finger.add(tip);
+          const knuckle = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 10), handMaterial);
+          knuckle.position.z = -0.112;
+          finger.add(knuckle);
+          finger.position.x = x * (isLeft ? 1 : -1);
+          hand.add(finger);
+        });
         const middleFinger = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.105, 5, 10), handMaterial);
         middleFinger.rotation.x = Math.PI / 2;
         middleFinger.position.set(0.012, 0.115, -0.285);
