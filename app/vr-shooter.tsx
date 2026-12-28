@@ -38,6 +38,9 @@ export default function VRShooter() {
       const grabbed = new Map<any, any>();
       const previousControllerPositions = new Map<any, any>();
       const splatterParticles: any[] = [];
+      const physicsClock = new THREE.Clock();
+      let floorY = 0;
+      let detectedSurfacePlanes: any[] = [];
       const raycaster = new THREE.Raycaster();
       const tempMatrix = new THREE.Matrix4();
       const cameraRight = new THREE.Vector3();
@@ -118,6 +121,7 @@ export default function VRShooter() {
         const person = makeStickman();
         const floorMatrix = currentHitMatrix.clone();
         person.position.setFromMatrixPosition(floorMatrix);
+        floorY = person.position.y;
         person.quaternion.setFromRotationMatrix(floorMatrix);
         camera.getWorldDirection(cameraForward);
         cameraForward.y = 0;
@@ -183,7 +187,7 @@ export default function VRShooter() {
           }
           const session = await xr.requestSession("immersive-ar", {
             requiredFeatures: ["hit-test"],
-            optionalFeatures: ["local-floor", "dom-overlay"],
+            optionalFeatures: ["local-floor", "dom-overlay", "plane-detection"],
             domOverlay: { root: host }
           });
           await renderer.xr.setSession(session);
@@ -219,7 +223,7 @@ export default function VRShooter() {
               const previous = previousControllerPositions.get(controller) || current.clone();
               person.userData.velocity = current.sub(previous).multiplyScalar(5);
               grabbed.delete(controller);
-              setStatus("Mesk stick man į stalą ar kitą paviršių!");
+              setStatus("Mesk į aptiktą stalą ar kitą paviršių!");
             });
           });
           (renderer as any).userData = { arReferenceSpace: refSpace, controllers };
@@ -258,6 +262,17 @@ export default function VRShooter() {
               held.userData.velocity = new THREE.Vector3();
             }
           });
+          detectedSurfacePlanes = [];
+          const detected = (frame as any).detectedPlanes;
+          if (detected && referenceSpace) {
+            for (const plane of detected) {
+              const planePose = frame.getPose(plane.planeSpace, referenceSpace);
+              if (planePose) detectedSurfacePlanes.push({
+                pose: new THREE.Matrix4().fromArray(planePose.transform.matrix),
+                polygon: Array.from(plane.polygon || [])
+              });
+            }
+          }
           const results = frame.getHitTestResults(hitTestSource);
           if (results.length && referenceSpace) {
             const pose = results[0].getPose(referenceSpace);
@@ -276,23 +291,47 @@ export default function VRShooter() {
             currentHitMatrix = null;
           }
         }
-        // Lightweight ragdoll-like falling and impact feedback for released characters.
-        const dt = Math.min(renderer.getClock?.()?.getDelta?.() || 0.016, 0.04);
+        // Detect real-world planes such as tabletops and walls when WebXR supports it.
+        const dt = Math.min(physicsClock.getDelta(), 0.04);
         spawned.forEach((person) => {
-          if (grabbed.size && Array.from(grabbed.values()).includes(person)) return;
+          if (Array.from(grabbed.values()).includes(person)) return;
           const velocity = person.userData.velocity;
           if (!velocity || velocity.lengthSq() < 0.00001) return;
           velocity.y -= 3.8 * dt;
           person.position.addScaledVector(velocity, dt);
           person.rotation.x += velocity.z * dt * 0.35;
           person.rotation.z -= velocity.x * dt * 0.35;
-          if (person.position.y < 0.02) {
-            person.position.y = 0.02;
-            if (velocity.length() > 1.0) makeSplatter(person.position.clone());
-            velocity.multiplyScalar(0.25);
-            velocity.y = Math.abs(velocity.y) * 0.18;
-            if (velocity.length() < 0.18) person.userData.velocity = null;
+          const center = person.position.clone().add(new THREE.Vector3(0, 0.78, 0));
+          let impacted = false;
+          for (const plane of detectedSurfacePlanes) {
+            const planePosition = new THREE.Vector3().setFromMatrixPosition(plane.pose);
+            const planeRotation = new THREE.Quaternion().setFromRotationMatrix(plane.pose);
+            const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(planeRotation).normalize();
+            const distance = center.clone().sub(planePosition).dot(normal);
+            if (Math.abs(distance) > 0.14 || plane.polygon.length < 3) continue;
+            const local = center.clone().sub(planePosition).applyQuaternion(planeRotation.clone().invert());
+            let inside = false;
+            for (let i = 0, j = plane.polygon.length - 1; i < plane.polygon.length; j = i++) {
+              const a = plane.polygon[i], b = plane.polygon[j];
+              if (((a.z > local.z) !== (b.z > local.z)) &&
+                  local.x < (b.x - a.x) * (local.z - a.z) / ((b.z - a.z) || 0.00001) + a.x) inside = !inside;
+            }
+            if (!inside) continue;
+            if (velocity.length() > 0.75) makeSplatter(center.clone());
+            person.position.addScaledVector(normal, -distance);
+            velocity.reflect(normal).multiplyScalar(0.18);
+            impacted = true;
+            break;
           }
+          if (person.position.y < floorY) {
+            person.position.y = floorY;
+            if (!impacted && velocity.length() > 0.75) makeSplatter(person.position.clone());
+            velocity.y = Math.abs(velocity.y) * 0.12;
+            velocity.x *= 0.35;
+            velocity.z *= 0.35;
+            impacted = true;
+          }
+          if (impacted && velocity.length() < 0.25) person.userData.velocity = null;
         });
         for (let i = splatterParticles.length - 1; i >= 0; i--) {
           const p = splatterParticles[i];
