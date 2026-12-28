@@ -116,6 +116,59 @@ export default function VRShooter() {
       let viewerSpace: any = null;
       let currentHitMatrix: any = null;
       let hasSpawnedFirst = false;
+      let hasSpawnedRoom = false;
+
+      // A visible 4 x 4 m room volume anchors the sandbox and gives every spawn a clear boundary.
+      const makeRoom = (origin: any, right: any, forward: any) => {
+        const room = new THREE.Group();
+        room.position.copy(origin);
+        const wallMat = new THREE.MeshBasicMaterial({
+          color: 0x54b8ff, transparent: true, opacity: 0.075,
+          side: THREE.DoubleSide, depthWrite: false
+        });
+        const edgeMat = new THREE.LineBasicMaterial({ color: 0x58c9ff, transparent: true, opacity: 0.9 });
+        const floorMat = new THREE.MeshBasicMaterial({
+          color: 0x50bfff, transparent: true, opacity: 0.10,
+          side: THREE.DoubleSide, depthWrite: false
+        });
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = 0.012;
+        room.add(floor);
+        const grid = new THREE.GridHelper(4, 20, 0x61caff, 0x3c8eb5);
+        grid.position.y = 0.02;
+        (grid.material as any).transparent = true;
+        (grid.material as any).opacity = 0.38;
+        room.add(grid);
+        const wallSpecs = [
+          { x: 0, z: -2, ry: 0 },
+          { x: 0, z: 2, ry: 0 },
+          { x: -2, z: 0, ry: Math.PI / 2 },
+          { x: 2, z: 0, ry: Math.PI / 2 }
+        ];
+        wallSpecs.forEach((spec) => {
+          const wall = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.5), wallMat);
+          wall.position.set(spec.x, 1.25, spec.z);
+          wall.rotation.y = spec.ry;
+          room.add(wall);
+        });
+        const corners = [
+          [-2, 0, -2], [2, 0, -2], [-2, 0, 2], [2, 0, 2],
+          [-2, 2.5, -2], [2, 2.5, -2], [-2, 2.5, 2], [2, 2.5, 2]
+        ];
+        const edgePairs = [[0,1],[0,2],[1,3],[2,3],[4,5],[4,6],[5,7],[6,7],[0,4],[1,5],[2,6],[3,7]];
+        edgePairs.forEach(([a,b]) => {
+          const geometry = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(...corners[a] as [number, number, number]),
+            new THREE.Vector3(...corners[b] as [number, number, number])
+          ]);
+          room.add(new THREE.Line(geometry, edgeMat));
+        });
+        // Orient the room so its front wall faces the player's view.
+        const basis = new THREE.Matrix4().makeBasis(right, new THREE.Vector3(0, 1, 0), forward.clone().negate());
+        room.quaternion.setFromRotationMatrix(basis);
+        scene.add(room);
+      };
 
       const makeTableAndProps = (floorPoint: any, right: any, forward: any) => {
         const table = new THREE.Group();
@@ -186,11 +239,12 @@ export default function VRShooter() {
         // Place the character beside the player, not several metres away.
         person.position.addScaledVector(cameraRight, 0.58);
         person.position.addScaledVector(cameraForward, 0.72);
+        if (!hasSpawnedRoom) { makeRoom(floorMatrixPosition(floorMatrix), cameraRight, cameraForward); hasSpawnedRoom = true; }
         scene.add(person);
         spawned.push(person);
         if (props.length === 0) makeTableAndProps(floorMatrixPosition(floorMatrix), cameraRight, cameraForward);
         setSpawnCount(spawned.length);
-        setStatus("Šalia tavęs atsirado veikėjas ir stalas su 3 įrankiais. Paimk daiktą gaiduku!");
+        setStatus("Atsirado 4 × 4 m kambario zona. Veikėjai ir stalas kuriami šios zonos viduje.");
       };
 
       const floorMatrixPosition = (matrix: any) => new THREE.Vector3().setFromMatrixPosition(matrix);
