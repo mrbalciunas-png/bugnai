@@ -1142,6 +1142,24 @@ export default function VRShooter() {
         }
       };
 
+      const shatterDrink = (drink: any) => {
+        if (!props.includes(drink) || drink.userData.shattered) return;
+        drink.userData.shattered = true;
+        const origin = drink.getWorldPosition(new THREE.Vector3());
+        const glass = new THREE.MeshStandardMaterial({ color: 0x9ed9e8, transparent: true, opacity: 0.78, roughness: 0.12, metalness: 0.08, side: THREE.DoubleSide });
+        for (let i = 0; i < 12; i++) {
+          const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.035 + Math.random() * 0.045, 0), glass.clone());
+          shard.position.copy(origin).add(new THREE.Vector3((Math.random() - 0.5) * 0.16, Math.random() * 0.20, (Math.random() - 0.5) * 0.16));
+          scene.add(shard);
+          splatterParticles.push({ mesh: shard, velocity: new THREE.Vector3((Math.random() - 0.5) * 3.4, 0.7 + Math.random() * 2.4, (Math.random() - 0.5) * 3.4), life: 1.0 + Math.random() * 0.6 });
+        }
+        if (drink.parent) drink.parent.remove(drink);
+        const index = props.indexOf(drink);
+        if (index >= 0) props.splice(index, 1);
+        playImpactSound(5);
+        setStatus("Sudužo! Stiklo šukės išsibarstė.");
+      };
+
       const onResize = () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
@@ -1633,6 +1651,10 @@ export default function VRShooter() {
               if (oldZ < -limitZ && localVelocity.z < 0) localVelocity.z = 0;
               if (oldZ > limitZ && localVelocity.z > 0) localVelocity.z = 0;
               velocity.copy(localVelocity.applyQuaternion(collisionRoom.quaternion));
+              if ((person.userData.kind === "grocery-bottle" || person.userData.kind === "grocery-milk") && velocity.length() > 3.0) {
+                shatterDrink(person);
+                return;
+              }
               velocity.multiplyScalar(0.25);
               playImpactSound(velocity.length());
             }
@@ -1738,6 +1760,10 @@ export default function VRShooter() {
               const fellThroughFloor = isRoomFloor && currentBounds.min.y <= surface.top + 0.015;
               if (!overlapsX || !overlapsZ || (!crossedTop && !fellThroughFloor)) continue;
               person.position.y += surface.top - currentBounds.min.y;
+              if ((person.userData.kind === "grocery-bottle" || person.userData.kind === "grocery-milk") && Math.abs(velocity.y) > 3.0) {
+                shatterDrink(person);
+                return;
+              }
               if (Math.abs(velocity.y) > 0.75) playImpactSound(Math.abs(velocity.y));
               velocity.y = Math.abs(velocity.y) > 1.1 ? Math.abs(velocity.y) * 0.10 : 0;
               velocity.x *= 0.72;
