@@ -1363,18 +1363,19 @@ export default function VRShooter() {
               { name: "sleep", point: [-3.4, 2.4], duration: 13 + Math.random() * 10 },
               { name: "wander", point: [(Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7], duration: 5 + Math.random() * 6 },
             ];
+            const playerPosition = camera.getWorldPosition(new THREE.Vector3());
+            const toPlayer = playerPosition.clone().sub(person.position);
+            toPlayer.y = 0;
+            const distanceToPlayer = toPlayer.length();
             ai.timer -= dt;
-            if (ai.timer <= 0 || (!ai.target && ai.activity !== "notice" && !ai.arrived)) {
+            // When the player walks away, leave the "notice" idle state and resume a task.
+            if (ai.timer <= 0 || (!ai.target && ai.activity !== "notice" && !ai.arrived) || (ai.activity === "notice" && distanceToPlayer >= 2.1)) {
               const next = activities[Math.floor(Math.random() * activities.length)];
               ai.activity = next.name;
               ai.target = roomPoint(next.point[0], next.point[1]);
               ai.timer = next.duration;
               ai.arrived = false;
             }
-            const playerPosition = camera.getWorldPosition(new THREE.Vector3());
-            const toPlayer = playerPosition.clone().sub(person.position);
-            toPlayer.y = 0;
-            const distanceToPlayer = toPlayer.length();
             // Notice the player: pause the current task and look toward them.
             if (distanceToPlayer < 2.1) {
               if (ai.activity !== "notice") ai.timer = 1.8;
