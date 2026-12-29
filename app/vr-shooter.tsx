@@ -644,7 +644,8 @@ export default function VRShooter() {
           { x: 0, z: -4.05, sx: 12, sz: 3.9 },
           // Split the front landing around the staircase so the stairs are not buried under the floor.
           { x: -5.6, z: 1.95, sx: 0.8, sz: 8.1 },
-          { x: 1.1, z: 1.95, sx: 6.2, sz: 8.1 }
+          // Keep the stairwell opening only slightly wider than the stairs and handrails.
+          { x: 0.6, z: 1.95, sx: 7.2, sz: 8.1 }
         ];
         upperFloorParts.forEach((part) => {
           const slab = new THREE.Mesh(new THREE.BoxGeometry(part.sx, 0.18, part.sz), upperFloorMat);
