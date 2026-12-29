@@ -194,6 +194,8 @@ export default function VRShooter() {
       const makeStickman = () => {
         const person = new THREE.Group();
         person.userData.health = 300;
+        // Start the humanoid physics immediately so gravity applies even before it is grabbed or hit.
+        person.userData.velocity = new THREE.Vector3(0, -0.05, 0);
         const skin = new THREE.MeshStandardMaterial({ color: 0xc98f6b, roughness: 0.72 });
         const shirt = new THREE.MeshStandardMaterial({ color: 0x354e68, roughness: 0.92 });
         const pants = new THREE.MeshStandardMaterial({ color: 0x252b35, roughness: 0.95 });
