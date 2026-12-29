@@ -349,6 +349,7 @@ export default function VRShooter() {
       let hasSpawnedFirst = false;
       let hasSpawnedRoom = false;
       let collisionRoom: any = null;
+      let fridgeGroup: any = null;
       // Room walls are built at +/-6 m; collision bounds must use that same edge.
       const roomHalfSize = 6.0;
 
@@ -685,7 +686,7 @@ export default function VRShooter() {
         upperCabinet.position.set(-3.9, 2.05, -5.45);
         room.add(upperCabinet);
         // Full-size fridge with shelves, a hinged interactive door, and loose groceries.
-        const fridgeGroup = new THREE.Group();
+        fridgeGroup = new THREE.Group();
         fridgeGroup.position.set(-5.15, 0, -4.9);
         const fridgeBodyMat = new THREE.MeshStandardMaterial({ color: 0xcbd4dc, metalness: 0.32, roughness: 0.34 });
         const fridgeInsideMat = new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.12, roughness: 0.65 });
