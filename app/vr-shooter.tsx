@@ -296,11 +296,14 @@ export default function VRShooter() {
       let currentHitMatrix: any = null;
       let hasSpawnedFirst = false;
       let hasSpawnedRoom = false;
+      let collisionRoom: any = null;
+      const roomHalfSize = 5.55;
 
       // A 12 x 12 m furnished home layout anchors the sandbox and gives every spawn a clear boundary.
       const makeRoom = (origin: any, right: any, forward: any) => {
         const room = new THREE.Group();
         room.position.copy(origin);
+        collisionRoom = room;
         // Subtle procedural plaster and oak textures keep the room from looking like flat game geometry.
         const makePatternTexture = (kind: "plaster" | "wood") => {
           const canvas = document.createElement("canvas");
@@ -1189,6 +1192,20 @@ export default function VRShooter() {
               playerRig.position.addScaledVector(cameraForward, -moveY * walkSpeed * dt);
             }
           }
+          // Keep the player's head/camera inside the room, with a small body-radius margin.
+          if (collisionRoom) {
+            collisionRoom.updateWorldMatrix(true, false);
+            const headWorld = camera.getWorldPosition(new THREE.Vector3());
+            const headLocal = collisionRoom.worldToLocal(headWorld.clone());
+            const clampedX = THREE.MathUtils.clamp(headLocal.x, -roomHalfSize, roomHalfSize);
+            const clampedZ = THREE.MathUtils.clamp(headLocal.z, -roomHalfSize, roomHalfSize);
+            if (clampedX !== headLocal.x || clampedZ !== headLocal.z) {
+              headLocal.x = clampedX;
+              headLocal.z = clampedZ;
+              const allowedWorld = collisionRoom.localToWorld(headLocal);
+              playerRig.position.add(allowedWorld.sub(headWorld));
+            }
+          }
           controllers.forEach((controller: any) => controller.updateWorldMatrix(true, true));
           grips.forEach((grip: any) => grip.updateWorldMatrix(true, true));
           updateAvatarArms(grips);
@@ -1242,6 +1259,34 @@ export default function VRShooter() {
           const previousPosition = person.position.clone();
           velocity.y -= 3.8 * dt;
           person.position.addScaledVector(velocity, dt);
+
+          // Solid room boundaries: stop thrown/knocked characters and props at all four walls.
+          if (collisionRoom) {
+            collisionRoom.updateWorldMatrix(true, false);
+            const localPosition = collisionRoom.worldToLocal(person.position.clone());
+            const wallMargin = props.includes(person) ? 0.32 : 0.42;
+            const oldLocal = collisionRoom.worldToLocal(previousPosition.clone());
+            let hitWall = false;
+            if (localPosition.x < -roomHalfSize + wallMargin || localPosition.x > roomHalfSize - wallMargin) {
+              localPosition.x = THREE.MathUtils.clamp(localPosition.x, -roomHalfSize + wallMargin, roomHalfSize - wallMargin);
+              hitWall = true;
+            }
+            if (localPosition.z < -roomHalfSize + wallMargin || localPosition.z > roomHalfSize - wallMargin) {
+              localPosition.z = THREE.MathUtils.clamp(localPosition.z, -roomHalfSize + wallMargin, roomHalfSize - wallMargin);
+              hitWall = true;
+            }
+            if (hitWall) {
+              person.position.copy(collisionRoom.localToWorld(localPosition));
+              const localVelocity = velocity.clone().applyQuaternion(collisionRoom.quaternion.clone().invert());
+              if (Math.abs(localPosition.x - (-roomHalfSize + wallMargin)) < 0.001 && localVelocity.x < 0) localVelocity.x = 0;
+              if (Math.abs(localPosition.x - (roomHalfSize - wallMargin)) < 0.001 && localVelocity.x > 0) localVelocity.x = 0;
+              if (Math.abs(localPosition.z - (-roomHalfSize + wallMargin)) < 0.001 && localVelocity.z < 0) localVelocity.z = 0;
+              if (Math.abs(localPosition.z - (roomHalfSize - wallMargin)) < 0.001 && localVelocity.z > 0) localVelocity.z = 0;
+              velocity.copy(localVelocity.applyQuaternion(collisionRoom.quaternion));
+              velocity.multiplyScalar(0.35);
+              playImpactSound(velocity.length());
+            }
+          }
 
           // Swept capsule collision: test the entire prop path against the humanoid.
           if (props.includes(person)) {
