@@ -690,11 +690,21 @@ export default function VRShooter() {
         fridgeGroup.position.set(-5.15, 0, -4.9);
         const fridgeBodyMat = new THREE.MeshStandardMaterial({ color: 0xcbd4dc, metalness: 0.32, roughness: 0.34 });
         const fridgeInsideMat = new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.12, roughness: 0.65 });
-        const fridgeBody = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.15, 0.78), fridgeBodyMat);
-        fridgeBody.position.y = 1.075;
-        fridgeGroup.add(fridgeBody);
-        const innerBack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.88, 0.035), fridgeInsideMat);
-        innerBack.position.set(0, 1.08, 0.395);
+        // Hollow insulated cabinet: leave the front completely open so shelves and food are visible.
+        const sidePanelGeometry = new THREE.BoxGeometry(0.07, 2.15, 0.78);
+        for (const x of [-0.375, 0.375]) {
+          const sidePanel = new THREE.Mesh(sidePanelGeometry, fridgeBodyMat);
+          sidePanel.position.set(x, 1.075, 0);
+          fridgeGroup.add(sidePanel);
+        }
+        const topPanel = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.07, 0.78), fridgeBodyMat);
+        topPanel.position.set(0, 2.11, 0);
+        fridgeGroup.add(topPanel);
+        const bottomPanel = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.07, 0.78), fridgeBodyMat);
+        bottomPanel.position.set(0, 0.035, 0);
+        fridgeGroup.add(bottomPanel);
+        const innerBack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.98, 0.045), fridgeInsideMat);
+        innerBack.position.set(0, 1.075, -0.365);
         fridgeGroup.add(innerBack);
         for (const y of [0.48, 0.94, 1.40, 1.84]) {
           const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.035, 0.62), new THREE.MeshStandardMaterial({ color: 0xe6edf0, metalness: 0.12, roughness: 0.35 }));
