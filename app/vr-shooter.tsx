@@ -1094,7 +1094,9 @@ export default function VRShooter() {
                 wristMenu.add(textMesh);
               });
               grip.add(wristMenu);
-              controllerMenuButtons[index] = buttons;
+              // Either controller can point at the library on the left wrist.
+              controllerMenuButtons[0] = buttons;
+              controllerMenuButtons[1] = buttons;
               (renderer as any).userData = { ...(renderer as any).userData, libraryMenu: wristMenu };
             }
           });
