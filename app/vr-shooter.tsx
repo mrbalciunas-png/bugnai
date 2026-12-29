@@ -247,8 +247,23 @@ export default function VRShooter() {
         torso.position.y = 0.91;
         person.add(torso);
 
+        // Visible shoulder girdle bridges the torso to both upper arms.
+        const shoulderYoke = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.105, 0.28, 8, 16),
+          shirt
+        );
+        shoulderYoke.rotation.z = Math.PI / 2;
+        shoulderYoke.scale.z = 0.82;
+        shoulderYoke.position.set(0, 1.075, 0);
+        person.add(shoulderYoke);
+
         for (const side of [-1, 1]) {
-          const shoulder = makeJoint(person, [side * 0.20, 1.08, 0], 30, 7);
+          const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.092, 18, 14), shirt);
+          shoulderCap.scale.set(1.0, 1.12, 0.92);
+          shoulderCap.position.set(side * 0.225, 1.065, 0);
+          person.add(shoulderCap);
+          const shoulder = makeJoint(person, [side * 0.245, 1.065, 0], 30, 7);
+          jointBall(shoulder, 0.068, shirt);
           makeBone(shoulder, [side * 0.11, -0.18, 0.01], 0.052, shirt);
           const elbow = makeJoint(shoulder, [side * 0.11, -0.18, 0.01], 25, 6);
           jointBall(elbow, 0.047, skin);
