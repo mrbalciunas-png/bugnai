@@ -628,16 +628,75 @@ export default function VRShooter() {
           { x: 6, z: 0, ry: Math.PI / 2 }
         ];
         wallSpecs.forEach((spec, index) => {
-          const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), wallMats[index]);
-          wall.position.set(spec.x, 1.5, spec.z);
+          const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), wallMats[index]);
+          wall.position.set(spec.x, 3, spec.z);
           wall.rotation.y = spec.ry;
           room.add(wall);
         });
-        // Ceiling panels, recessed spotlights and a warm central ceiling lamp.
-        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0xf1eee5, roughness: 0.96, side: THREE.DoubleSide }));
-        ceiling.rotation.x = Math.PI / 2;
-        ceiling.position.y = 3;
-        room.add(ceiling);
+        // Open-plan second storey: a stairwell opening remains clear on the left.
+        const upperFloorMat = new THREE.MeshStandardMaterial({ color: 0x9b6b43, map: woodTexture, roughness: 0.82 });
+        const upperFloorParts = [
+          { x: 0, z: -4.05, sx: 12, sz: 3.9 },
+          { x: 0.2, z: 1.95, sx: 8.4, sz: 8.1 }
+        ];
+        upperFloorParts.forEach((part) => {
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(part.sx, 0.18, part.sz), upperFloorMat);
+          slab.position.set(part.x, 2.91, part.z);
+          room.add(slab);
+        });
+        // Walkable staircase, rising from the living room to the upstairs landing.
+        const stairWood = new THREE.MeshStandardMaterial({ color: 0x80502f, roughness: 0.84 });
+        const stairTrim = new THREE.MeshStandardMaterial({ color: 0xe6d4bb, roughness: 0.78 });
+        const stairX = -4.1;
+        const stairStartZ = 3.75;
+        const stairCount = 16;
+        const stairRise = 3 / stairCount;
+        const stairRun = 0.36;
+        for (let i = 0; i < stairCount; i++) {
+          const step = new THREE.Mesh(new THREE.BoxGeometry(1.62, stairRise, stairRun + 0.025), stairWood);
+          step.position.set(stairX, stairRise * (i + 0.5), stairStartZ - i * stairRun);
+          room.add(step);
+          const nosing = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.035, 0.055), stairTrim);
+          nosing.position.set(stairX, stairRise * (i + 1) - 0.012, stairStartZ - i * stairRun + stairRun * 0.47);
+          room.add(nosing);
+        }
+        // Handrails follow the stair slope on both sides.
+        for (const side of [-1, 1]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.10, 5.85), stairTrim);
+          rail.position.set(stairX + side * 0.91, 1.62, 0.95);
+          rail.rotation.x = -Math.atan2(2.75, 5.85);
+          room.add(rail);
+          for (let i = 0; i < 7; i++) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.72, 0.065), stairTrim);
+            const z = stairStartZ - i * 0.87;
+            const y = 0.42 + i * 0.39;
+            post.position.set(stairX + side * 0.91, y, z);
+            room.add(post);
+          }
+        }
+        // Upstairs bedroom furniture makes the second floor visibly usable.
+        const upstairsBed = new THREE.Group();
+        const bedBase = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.42, 2.35), frameMat);
+        bedBase.position.y = 0.21;
+        upstairsBed.add(bedBase);
+        const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.20, 2.25), new THREE.MeshStandardMaterial({ color: 0xe8e3d9, roughness: 0.98 }));
+        mattress.position.y = 0.51;
+        upstairsBed.add(mattress);
+        const duvet = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.12, 1.35), new THREE.MeshStandardMaterial({ color: 0x7796a5, roughness: 1 }));
+        duvet.position.set(0, 0.67, 0.36);
+        upstairsBed.add(duvet);
+        for (const x of [-0.52, 0.52]) {
+          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.13, 0.42), new THREE.MeshStandardMaterial({ color: 0xf5f0e8, roughness: 1 }));
+          pillow.position.set(x, 0.68, -0.78);
+          upstairsBed.add(pillow);
+        }
+        upstairsBed.position.set(1.45, 3, -4.15);
+        room.add(upstairsBed);
+        // Roof is high enough to leave the upstairs room comfortable.
+        const roof = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0xf1eee5, roughness: 0.96, side: THREE.DoubleSide }));
+        roof.rotation.x = Math.PI / 2;
+        roof.position.y = 6;
+        room.add(roof);
         for (const x of [-3.8, 0, 3.8]) for (const z of [-3.8, 0, 3.8]) {
           const fixture = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.055, 20), new THREE.MeshStandardMaterial({ color: 0xfff0c2, emissive: 0xffd66b, emissiveIntensity: 0.65 }));
           fixture.position.set(x, 2.94, z);
@@ -1454,6 +1513,23 @@ export default function VRShooter() {
               playerRig.position.addScaledVector(cameraRight, moveX * walkSpeed * dt);
               playerRig.position.addScaledVector(cameraForward, -moveY * walkSpeed * dt);
             }
+          }
+          // Follow the staircase elevation so thumbstick movement can climb to the second floor.
+          if (collisionRoom) {
+            collisionRoom.updateWorldMatrix(true, false);
+            const head = camera.getWorldPosition(new THREE.Vector3());
+            const localHead = collisionRoom.worldToLocal(head.clone());
+            let targetFloorY = 0;
+            const onStairs = localHead.x > -5.15 && localHead.x < -3.05 && localHead.z <= stairStartZ && localHead.z >= stairStartZ - stairCount * stairRun;
+            if (onStairs) {
+              targetFloorY = THREE.MathUtils.clamp((stairStartZ - localHead.z) / (stairCount * stairRun) * 3, 0, 3);
+            } else if (localHead.z < -2.05 || localHead.x > -2.0) {
+              targetFloorY = 3;
+            }
+            const rigLocal = collisionRoom.worldToLocal(playerRig.getWorldPosition(new THREE.Vector3()));
+            const desiredRigWorld = collisionRoom.localToWorld(new THREE.Vector3(rigLocal.x, targetFloorY, rigLocal.z));
+            const currentRigWorld = playerRig.getWorldPosition(new THREE.Vector3());
+            playerRig.position.y += desiredRigWorld.y - currentRigWorld.y;
           }
           // Keep the player's head/camera inside the room, with a small body-radius margin.
           if (collisionRoom) {
