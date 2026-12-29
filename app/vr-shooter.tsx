@@ -323,6 +323,16 @@ export default function VRShooter() {
         return person;
       };
 
+      const initializeDadAI = (person: any) => {
+        person.userData.dadAI = {
+          activity: "wander",
+          target: null,
+          timer: 2 + Math.random() * 3,
+          homeActivity: 0,
+          facing: person.rotation.y,
+        };
+      };
+
       const reticle = new THREE.Group();
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.09, 0.115, 32),
@@ -739,6 +749,7 @@ export default function VRShooter() {
       const spawnLibraryItem = (kind: string, position: any) => {
         if (kind === "person") {
           const person = makeStickman();
+          initializeDadAI(person);
           person.position.copy(position);
           person.position.y = position.y;
           scene.add(person);
@@ -859,6 +870,7 @@ export default function VRShooter() {
       const spawnAtCurrentHit = () => {
         const floorMatrix = currentHitMatrix ? currentHitMatrix.clone() : new THREE.Matrix4().makeTranslation(0, 0, -3);
         const person = makeStickman();
+        initializeDadAI(person);
         person.position.setFromMatrixPosition(floorMatrix);
         floorY = person.position.y;
         person.quaternion.setFromRotationMatrix(floorMatrix);
@@ -1338,6 +1350,67 @@ export default function VRShooter() {
         // Detect real-world planes such as tabletops and walls when WebXR supports it.
         [...spawned, ...props].forEach((person) => {
           if (Array.from(grabbed.values()).includes(person)) return;
+
+          // Autonomous dad routine: wander, sit on the sofa, visit the dining table,
+          // and take a rest by the bed. The existing physics still handles gravity,
+          // furniture contact, and room-wall collisions.
+          if (spawned.includes(person) && person.userData.dadAI && !person.userData.knockedOut && collisionRoom) {
+            const ai = person.userData.dadAI;
+            const roomPoint = (x: number, z: number) => collisionRoom.localToWorld(new THREE.Vector3(x, 0, z));
+            const activities = [
+              { name: "sofa", point: [0, 4.92], duration: 10 + Math.random() * 9 },
+              { name: "eat", point: [2.35, -1.85], duration: 8 + Math.random() * 6 },
+              { name: "sleep", point: [-3.4, 2.4], duration: 13 + Math.random() * 10 },
+              { name: "wander", point: [(Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7], duration: 5 + Math.random() * 6 },
+            ];
+            ai.timer -= dt;
+            if (!ai.target || ai.timer <= 0) {
+              const next = activities[Math.floor(Math.random() * activities.length)];
+              ai.activity = next.name;
+              ai.target = roomPoint(next.point[0], next.point[1]);
+              ai.timer = next.duration;
+            }
+            const playerPosition = camera.getWorldPosition(new THREE.Vector3());
+            const toPlayer = playerPosition.clone().sub(person.position);
+            toPlayer.y = 0;
+            const distanceToPlayer = toPlayer.length();
+            // Notice the player: pause the current task and look toward them.
+            if (distanceToPlayer < 2.1) {
+              ai.activity = "notice";
+              ai.target = null;
+              ai.timer = 1.8;
+              const desiredYaw = Math.atan2(toPlayer.x, toPlayer.z);
+              person.rotation.y += THREE.MathUtils.clamp(THREE.MathUtils.euclideanModulo(desiredYaw - person.rotation.y + Math.PI, Math.PI * 2) - Math.PI, -2.4 * dt, 2.4 * dt);
+              person.userData.velocity = person.userData.velocity || new THREE.Vector3();
+              person.userData.velocity.x *= 0.75;
+              person.userData.velocity.z *= 0.75;
+            } else if (ai.activity === "sofa" || ai.activity === "eat" || ai.activity === "sleep" || ai.activity === "wander") {
+              if (ai.target) {
+                const delta = ai.target.clone().sub(person.position);
+                delta.y = 0;
+                const distance = delta.length();
+                if (distance > 0.28) {
+                  const direction = delta.normalize();
+                  const speed = ai.activity === "wander" ? 0.48 : 0.68;
+                  const desiredVelocity = direction.multiplyScalar(Math.min(speed, distance * 1.4));
+                  const current = person.userData.velocity || new THREE.Vector3();
+                  current.x += (desiredVelocity.x - current.x) * Math.min(1, dt * 2.8);
+                  current.z += (desiredVelocity.z - current.z) * Math.min(1, dt * 2.8);
+                  person.userData.velocity = current;
+                  const desiredYaw = Math.atan2(desiredVelocity.x, desiredVelocity.z);
+                  const yawDelta = THREE.MathUtils.euclideanModulo(desiredYaw - person.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+                  person.rotation.y += THREE.MathUtils.clamp(yawDelta, -1.8 * dt, 1.8 * dt);
+                } else {
+                  ai.target = null;
+                  ai.timer = ai.activity === "wander" ? 2 : ai.timer;
+                  const current = person.userData.velocity || new THREE.Vector3();
+                  current.x *= 0.65;
+                  current.z *= 0.65;
+                  person.userData.velocity = current;
+                }
+              }
+            }
+          }
           let velocity = person.userData.velocity;
           // Characters always receive gravity, even when standing still; props only simulate after release.
           if (!velocity && spawned.includes(person)) {
@@ -1442,8 +1515,17 @@ export default function VRShooter() {
               if (!state) return;
               const side = index % 2 === 0 ? 1 : -1;
               const armOrLeg = index < 9;
-              const targetX = knockedOut ? side * 0.24 : THREE.MathUtils.clamp(-velocity.z * (armOrLeg ? 0.045 : 0.025), -0.22, 0.22);
-              const targetZ = knockedOut ? side * 0.32 : THREE.MathUtils.clamp(velocity.x * (armOrLeg ? 0.055 : 0.03), -0.25, 0.25);
+              const aiActivity = person.userData.dadAI?.activity;
+              let targetX = knockedOut ? side * 0.24 : THREE.MathUtils.clamp(-velocity.z * (armOrLeg ? 0.045 : 0.025), -0.22, 0.22);
+              let targetZ = knockedOut ? side * 0.32 : THREE.MathUtils.clamp(velocity.x * (armOrLeg ? 0.055 : 0.03), -0.25, 0.25);
+              // Relaxed seated pose on the sofa; hands move toward the mouth while eating.
+              if (!knockedOut && (aiActivity === "sofa" || aiActivity === "eat" || aiActivity === "sleep")) {
+                if (index === 3 || index === 9) targetX = aiActivity === "sleep" ? -0.55 : -0.72;
+                if (index === 4 || index === 10) targetX = aiActivity === "sleep" ? 0.85 : 1.18;
+                if (aiActivity === "eat" && (index === 0 || index === 6)) targetX = -0.72;
+                if (aiActivity === "eat" && (index === 1 || index === 7)) targetX = -0.95;
+                if (aiActivity === "sofa" && (index === 0 || index === 6)) targetX = -0.18;
+              }
               state.velocity.x += ((targetX - joint.rotation.x) * state.stiffness - state.velocity.x * state.damping) * dt;
               state.velocity.z += ((targetZ - joint.rotation.z) * state.stiffness - state.velocity.z * state.damping) * dt;
               joint.rotation.x += state.velocity.x * dt;
