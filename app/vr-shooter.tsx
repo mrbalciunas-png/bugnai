@@ -1364,11 +1364,12 @@ export default function VRShooter() {
               { name: "wander", point: [(Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7], duration: 5 + Math.random() * 6 },
             ];
             ai.timer -= dt;
-            if (!ai.target || ai.timer <= 0) {
+            if (ai.timer <= 0 || (!ai.target && ai.activity !== "notice" && !ai.arrived)) {
               const next = activities[Math.floor(Math.random() * activities.length)];
               ai.activity = next.name;
               ai.target = roomPoint(next.point[0], next.point[1]);
               ai.timer = next.duration;
+              ai.arrived = false;
             }
             const playerPosition = camera.getWorldPosition(new THREE.Vector3());
             const toPlayer = playerPosition.clone().sub(person.position);
@@ -1376,9 +1377,10 @@ export default function VRShooter() {
             const distanceToPlayer = toPlayer.length();
             // Notice the player: pause the current task and look toward them.
             if (distanceToPlayer < 2.1) {
+              if (ai.activity !== "notice") ai.timer = 1.8;
               ai.activity = "notice";
               ai.target = null;
-              ai.timer = 1.8;
+              ai.arrived = false;
               const desiredYaw = Math.atan2(toPlayer.x, toPlayer.z);
               person.rotation.y += THREE.MathUtils.clamp(THREE.MathUtils.euclideanModulo(desiredYaw - person.rotation.y + Math.PI, Math.PI * 2) - Math.PI, -2.4 * dt, 2.4 * dt);
               person.userData.velocity = person.userData.velocity || new THREE.Vector3();
@@ -1401,8 +1403,7 @@ export default function VRShooter() {
                   const yawDelta = THREE.MathUtils.euclideanModulo(desiredYaw - person.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
                   person.rotation.y += THREE.MathUtils.clamp(yawDelta, -1.8 * dt, 1.8 * dt);
                 } else {
-                  ai.target = null;
-                  ai.timer = ai.activity === "wander" ? 2 : ai.timer;
+                  ai.arrived = true;
                   const current = person.userData.velocity || new THREE.Vector3();
                   current.x *= 0.65;
                   current.z *= 0.65;
