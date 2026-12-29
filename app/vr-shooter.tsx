@@ -300,7 +300,8 @@ export default function VRShooter() {
       let hasSpawnedFirst = false;
       let hasSpawnedRoom = false;
       let collisionRoom: any = null;
-      const roomHalfSize = 5.55;
+      // Room walls are built at +/-6 m; collision bounds must use that same edge.
+      const roomHalfSize = 6.0;
 
       // A 12 x 12 m furnished home layout anchors the sandbox and gives every spawn a clear boundary.
       const makeRoom = (origin: any, right: any, forward: any) => {
