@@ -467,9 +467,15 @@ export default function VRShooter() {
         const handle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshStandardMaterial({ color: 0xc5a45f, metalness: 0.8, roughness: 0.25 }));
         handle.position.set(0.32, 1.0, 0.12);
         doorGroup.add(handle);
-        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.28, 0.12), trimMat);
-        doorFrame.position.set(0, 1.14, -0.035);
-        doorGroup.add(doorFrame);
+        // Build only the two jambs and header; a solid rectangle here would block the doorway.
+        for (const side of [-1, 1]) {
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.20, 0.14), trimMat);
+          jamb.position.set(side * 0.52, 1.10, -0.035);
+          doorGroup.add(jamb);
+        }
+        const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.12, 0.14), trimMat);
+        doorHeader.position.set(0, 2.20, -0.035);
+        doorGroup.add(doorHeader);
         doorGroup.position.set(-4.65, 0, -5.82);
         room.add(doorGroup);
         // Exterior front steps descend from the doorway toward the sidewalk.
