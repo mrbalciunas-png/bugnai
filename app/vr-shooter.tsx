@@ -353,6 +353,9 @@ export default function VRShooter() {
       let fridgeGroup: any = null;
       // Room walls are built at +/-6 m; collision bounds must use that same edge.
       const roomHalfSize = 6.0;
+      const stairStartZ = 3.75;
+      const stairCount = 16;
+      const stairRun = 0.36;
 
       // A 12 x 12 m furnished home layout anchors the sandbox and gives every spawn a clear boundary.
       const makeRoom = (origin: any, right: any, forward: any) => {
@@ -648,10 +651,7 @@ export default function VRShooter() {
         const stairWood = new THREE.MeshStandardMaterial({ color: 0x80502f, roughness: 0.84 });
         const stairTrim = new THREE.MeshStandardMaterial({ color: 0xe6d4bb, roughness: 0.78 });
         const stairX = -4.1;
-        const stairStartZ = 3.75;
-        const stairCount = 16;
         const stairRise = 3 / stairCount;
-        const stairRun = 0.36;
         for (let i = 0; i < stairCount; i++) {
           const step = new THREE.Mesh(new THREE.BoxGeometry(1.62, stairRise, stairRun + 0.025), stairWood);
           step.position.set(stairX, stairRise * (i + 0.5), stairStartZ - i * stairRun);
