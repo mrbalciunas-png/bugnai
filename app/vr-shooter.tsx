@@ -235,17 +235,12 @@ export default function VRShooter() {
         };
 
         // A readable 1.55 m humanoid with independently moving head, arms, elbows, hips and knees.
-        const headPivot = makeJoint(person, [0, 1.28, 0], 42, 9);
-        const head = new THREE.Group();
-        head.position.y = 0.12;
-        headPivot.add(head);
-        const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.118, 20, 16), skin);
-        head.add(headMesh);
+        const head = sphere(0.118, skin, [0, 1.40, 0]);
         const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.121, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
-        hairCap.position.set(0, 0.045, -0.005);
-        head.add(hairCap);
+        hairCap.position.set(0, 1.445, -0.005);
+        person.add(hairCap);
         const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.13, 16), skin);
-        neck.position.y = -0.12;
+        neck.position.y = 1.22;
         person.add(neck);
         const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.48, 8, 20), shirt);
         torso.scale.set(1, 1.05, 0.82);
