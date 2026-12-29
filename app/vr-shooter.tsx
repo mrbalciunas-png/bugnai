@@ -1208,6 +1208,21 @@ export default function VRShooter() {
           }
           controllers.forEach((controller: any) => controller.updateWorldMatrix(true, true));
           grips.forEach((grip: any) => grip.updateWorldMatrix(true, true));
+          // Held objects are constrained too; controllers cannot drag them through a wall.
+          if (collisionRoom) {
+            collisionRoom.updateWorldMatrix(true, false);
+            grabbed.forEach((held: any) => {
+              held.updateWorldMatrix(true, true);
+              const local = collisionRoom.worldToLocal(held.position.clone());
+              const x = THREE.MathUtils.clamp(local.x, -roomHalfSize + 0.32, roomHalfSize - 0.32);
+              const z = THREE.MathUtils.clamp(local.z, -roomHalfSize + 0.32, roomHalfSize - 0.32);
+              if (x !== local.x || z !== local.z) {
+                local.x = x; local.z = z;
+                const allowed = collisionRoom.localToWorld(local);
+                held.position.copy(held.parent.worldToLocal(allowed));
+              }
+            });
+          }
           updateAvatarArms(grips);
           controllers.forEach((controller: any) => {
             const position = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
@@ -1265,7 +1280,6 @@ export default function VRShooter() {
             collisionRoom.updateWorldMatrix(true, false);
             const localPosition = collisionRoom.worldToLocal(person.position.clone());
             const wallMargin = props.includes(person) ? 0.32 : 0.42;
-            const oldLocal = collisionRoom.worldToLocal(previousPosition.clone());
             let hitWall = false;
             if (localPosition.x < -roomHalfSize + wallMargin || localPosition.x > roomHalfSize - wallMargin) {
               localPosition.x = THREE.MathUtils.clamp(localPosition.x, -roomHalfSize + wallMargin, roomHalfSize - wallMargin);
