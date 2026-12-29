@@ -456,6 +456,7 @@ export default function VRShooter() {
         const doorMat = new THREE.MeshStandardMaterial({ color: 0x805536, roughness: 0.76 });
         const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.12, 0.09), doorMat);
         door.position.y = 1.06;
+        door.visible = false; // Leave the entrance physically open so the player can walk outside.
         doorGroup.add(door);
         const panelMat = new THREE.MeshStandardMaterial({ color: 0x986b47, roughness: 0.8 });
         for (const y of [0.58, 1.55]) {
@@ -471,6 +472,67 @@ export default function VRShooter() {
         doorGroup.add(doorFrame);
         doorGroup.position.set(-4.65, 0, -5.82);
         room.add(doorGroup);
+        // Exterior front steps descend from the doorway toward the sidewalk.
+        const stepMat = new THREE.MeshStandardMaterial({ color: 0xb8b1a5, roughness: 0.95 });
+        for (let i = 0; i < 5; i++) {
+          const step = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.14, 0.42), stepMat);
+          step.position.set(-4.65, -0.07 - i * 0.14, -6.18 - i * 0.39);
+          room.add(step);
+        }
+        const porch = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.16, 0.62), stepMat);
+        porch.position.set(-4.65, 0.02, -5.98);
+        room.add(porch);
+        // A small front garden, sidewalk, asphalt street and curb.
+        const outdoorGround = new THREE.Mesh(new THREE.PlaneGeometry(42, 46), new THREE.MeshStandardMaterial({ color: 0x66834f, roughness: 1 }));
+        outdoorGround.rotation.x = -Math.PI / 2;
+        outdoorGround.position.set(0, -0.72, -28);
+        room.add(outdoorGround);
+        const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(42, 0.12, 3.2), new THREE.MeshStandardMaterial({ color: 0xbdb9ae, roughness: 1 }));
+        sidewalk.position.set(0, -0.48, -9.0);
+        room.add(sidewalk);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(42, 0.20, 0.22), new THREE.MeshStandardMaterial({ color: 0xddd8cd, roughness: 1 }));
+        curb.position.set(0, -0.38, -10.65);
+        room.add(curb);
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(42, 18), new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 1 }));
+        road.rotation.x = -Math.PI / 2;
+        road.position.set(0, -0.70, -20);
+        room.add(road);
+        const roadLineMat = new THREE.MeshBasicMaterial({ color: 0xe9dfb8 });
+        for (let x = -19; x <= 19; x += 4) {
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(2, 0.015, 0.12), roadLineMat);
+          dash.position.set(x, -0.685, -20);
+          room.add(dash);
+        }
+        // Neighboring two-storey homes with roofs, windows, doors and small gardens.
+        const makeStreetHouse = (x: number, z: number, wallColor: number, roofColor: number) => {
+          const house = new THREE.Group();
+          const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.96 });
+          const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.92 });
+          const glassMat = new THREE.MeshStandardMaterial({ color: 0x8bc4dc, emissive: 0x183746, roughness: 0.3 });
+          const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.2, 4.8), wallMat);
+          body.position.y = 2.1; house.add(body);
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(4.0, 2.2, 4), roofMat);
+          roof.rotation.y = Math.PI / 4; roof.position.y = 5.25; house.add(roof);
+          for (const wx of [-1.45, 1.45]) for (const wy of [1.65, 3.25]) {
+            const window = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 0.08), glassMat);
+            window.position.set(wx, wy, 2.44); house.add(window);
+            const sill = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.10, 0.16), stepMat);
+            sill.position.set(wx, wy - 0.5, 2.48); house.add(sill);
+          }
+          const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.10), frameMat);
+          frontDoor.position.set(0, 0.95, 2.46); house.add(frontDoor);
+          house.position.set(x, -0.72, z);
+          room.add(house);
+          const path = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 3.0), stepMat);
+          path.position.set(x, -0.62, z + 4.0); room.add(path);
+          const lawn = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.08, 4.0), new THREE.MeshStandardMaterial({ color: 0x537a42, roughness: 1 }));
+          lawn.position.set(x, -0.66, z + 6.1); room.add(lawn);
+        };
+        makeStreetHouse(-10.5, -17.5, 0xe4c9a5, 0x75463b);
+        makeStreetHouse(0.5, -17.5, 0xd7dce0, 0x4c5868);
+        makeStreetHouse(11.5, -17.5, 0xe6d7b8, 0x8b6744);
+        makeStreetHouse(-10.5, -29, 0xd5b9a2, 0x566b7a);
+        makeStreetHouse(10.5, -29, 0xe3c7c1, 0x6d514a);
         const sofaMat = new THREE.MeshStandardMaterial({ color: 0x526d7d, roughness: 0.95 });
         const sofa = new THREE.Group();
         const seat = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.28, 0.68), sofaMat);
@@ -551,8 +613,8 @@ export default function VRShooter() {
           floorSeams.add(endSeam);
         }
         room.add(floorSeams);
+        // The front wall is intentionally omitted: the entrance opens directly onto the street.
         const wallSpecs = [
-          { x: 0, z: -6, ry: 0 },
           { x: 0, z: 6, ry: 0 },
           { x: -6, z: 0, ry: Math.PI / 2 },
           { x: 6, z: 0, ry: Math.PI / 2 }
@@ -1280,7 +1342,9 @@ export default function VRShooter() {
             const headWorld = camera.getWorldPosition(new THREE.Vector3());
             const headLocal = collisionRoom.worldToLocal(headWorld.clone());
             const clampedX = THREE.MathUtils.clamp(headLocal.x, -roomHalfSize, roomHalfSize);
-            const clampedZ = THREE.MathUtils.clamp(headLocal.z, -roomHalfSize, roomHalfSize);
+            // Allow the player through the front entrance (x ~= -4.65, z < -5.65).
+            const usingFrontDoor = headLocal.x > -5.55 && headLocal.x < -3.75 && headLocal.z < -5.55;
+            const clampedZ = usingFrontDoor ? Math.max(-42, headLocal.z) : THREE.MathUtils.clamp(headLocal.z, -roomHalfSize, roomHalfSize);
             if (clampedX !== headLocal.x || clampedZ !== headLocal.z) {
               headLocal.x = clampedX;
               headLocal.z = clampedZ;
@@ -1455,9 +1519,10 @@ export default function VRShooter() {
             const limitZ = Math.max(0, roomHalfSize - halfZ - 0.025);
             const oldX = centerLocal.x;
             const oldZ = centerLocal.z;
+            const throughFrontDoor = centerLocal.x > -5.55 && centerLocal.x < -3.75 && centerLocal.z < -5.55;
             centerLocal.x = THREE.MathUtils.clamp(centerLocal.x, -limitX, limitX);
-            centerLocal.z = THREE.MathUtils.clamp(centerLocal.z, -limitZ, limitZ);
-            const hitWall = oldX !== centerLocal.x || oldZ !== centerLocal.z;
+            centerLocal.z = throughFrontDoor ? Math.max(-42, centerLocal.z) : THREE.MathUtils.clamp(centerLocal.z, -limitZ, limitZ);
+            const hitWall = oldX !== centerLocal.x || (!throughFrontDoor && oldZ !== centerLocal.z);
             if (hitWall) {
               const allowedWorld = collisionRoom.localToWorld(centerLocal.clone());
               person.position.copy(person.parent ? person.parent.worldToLocal(allowedWorld) : allowedWorld);
