@@ -209,40 +209,69 @@ export default function VRShooter() {
           person.add(mesh);
           return mesh;
         };
-        const limb = (a: [number, number, number], b: [number, number, number], radius: number, material: any) => {
-          const start = new THREE.Vector3(...a);
-          const end = new THREE.Vector3(...b);
-          const direction = new THREE.Vector3().subVectors(end, start);
-          const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.96, radius, direction.length(), 18), material);
-          mesh.position.copy(start).add(end).multiplyScalar(0.5);
-          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-          person.add(mesh);
-          // Limb segments meet cleanly without round balloon-like joints.
+        // Articulated skeleton: every limb is split into bones connected by spring-damped pivots.
+        const joints: any[] = [];
+        const makeJoint = (parent: any, position: [number, number, number], stiffness = 34, damping = 8) => {
+          const pivot = new THREE.Group();
+          pivot.position.set(...position);
+          pivot.userData.jointPhysics = { stiffness, damping, velocity: new THREE.Vector3(), rest: new THREE.Vector3() };
+          parent.add(pivot);
+          joints.push(pivot);
+          return pivot;
+        };
+        const makeBone = (parent: any, end: [number, number, number], radius: number, material: any) => {
+          const vector = new THREE.Vector3(...end);
+          const length = vector.length();
+          const bone = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.88, radius, length, 14), material);
+          bone.position.copy(vector).multiplyScalar(0.5);
+          bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vector.clone().normalize());
+          parent.add(bone);
+          return bone;
+        };
+        const jointBall = (parent: any, radius: number, material: any) => {
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(radius, 14, 12), material);
+          parent.add(ball);
+          return ball;
         };
 
-        // A simple, clearly readable sandbox-style humanoid, about 1.55 m tall.
-        const head = sphere(0.118, skin, [0, 1.40, 0]);
+        // A readable 1.55 m humanoid with independently moving head, arms, elbows, hips and knees.
+        const headPivot = makeJoint(person, [0, 1.28, 0], 42, 9);
+        const head = new THREE.Group();
+        head.position.y = 0.12;
+        headPivot.add(head);
+        const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.118, 20, 16), skin);
+        head.add(headMesh);
         const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.121, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
-        hairCap.position.set(0, 1.445, -0.005);
-        person.add(hairCap);
+        hairCap.position.set(0, 0.045, -0.005);
+        head.add(hairCap);
         const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.13, 16), skin);
-        neck.position.y = 1.22;
+        neck.position.y = -0.12;
         person.add(neck);
         const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.48, 8, 20), shirt);
         torso.scale.set(1, 1.05, 0.82);
         torso.position.y = 0.91;
         person.add(torso);
-        limb([-0.10, 0.69, 0], [-0.13, 0.12, 0], 0.065, pants);
-        limb([0.10, 0.69, 0], [0.13, 0.12, 0], 0.065, pants);
-        limb([-0.20, 1.08, 0], [-0.42, 0.72, 0.02], 0.052, skin);
-        limb([0.20, 1.08, 0], [0.42, 0.72, 0.02], 0.052, skin);
-        limb([-0.13, 0.12, 0], [-0.16, 0.055, 0.10], 0.055, dark);
-        limb([0.13, 0.12, 0], [0.16, 0.055, 0.10], 0.055, dark);
-        for (const x of [-0.16, 0.16]) {
+
+        for (const side of [-1, 1]) {
+          const shoulder = makeJoint(person, [side * 0.20, 1.08, 0], 30, 7);
+          makeBone(shoulder, [side * 0.11, -0.18, 0.01], 0.052, shirt);
+          const elbow = makeJoint(shoulder, [side * 0.11, -0.18, 0.01], 25, 6);
+          jointBall(elbow, 0.047, skin);
+          makeBone(elbow, [side * 0.11, -0.18, 0.02], 0.043, skin);
+          const wrist = makeJoint(elbow, [side * 0.11, -0.18, 0.02], 22, 6);
+          jointBall(wrist, 0.035, skin);
+
+          const hip = makeJoint(person, [side * 0.10, 0.69, 0], 38, 9);
+          makeBone(hip, [side * 0.015, -0.30, 0], 0.065, pants);
+          const knee = makeJoint(hip, [side * 0.015, -0.30, 0], 32, 8);
+          jointBall(knee, 0.052, pants);
+          makeBone(knee, [side * 0.015, -0.27, 0], 0.050, pants);
+          const ankle = makeJoint(knee, [side * 0.015, -0.27, 0], 24, 7);
           const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.085, 0.25), shoeMat);
-          shoe.position.set(x, 0.045, 0.12);
-          person.add(shoe);
+          shoe.position.set(0, -0.035, 0.10);
+          ankle.add(shoe);
         }
+        person.userData.joints = joints;
         const earL = sphere(0.025, skin, [-0.115, 1.40, 0]);
         const earR = sphere(0.025, skin, [0.115, 1.40, 0]);
         // More natural face: eye whites, irises, brows, nose bridge and shaped mouth.
@@ -799,6 +828,14 @@ export default function VRShooter() {
         popup.scale.set(0.42, 0.21, 1);
         popup.userData.life = 1.0;
         scene.add(popup); damagePopups.push(popup);
+        // A hit sends a small impulse through the articulated skeleton.
+        (humanoid.userData.joints || []).forEach((joint: any, index: number) => {
+          const physics = joint.userData.jointPhysics;
+          if (physics) {
+            physics.velocity.x += (Math.random() - 0.5) * 2.2;
+            physics.velocity.z += (index % 2 ? 1 : -1) * Math.min(3.2, amount * 0.055);
+          }
+        });
         if (humanoid.userData.health <= 0) {
           humanoid.userData.knockedOut = true;
           humanoid.userData.velocity = new THREE.Vector3(0, 0.8, 0);
@@ -1383,6 +1420,25 @@ export default function VRShooter() {
                 break;
               }
             }
+          }
+          // Spring-damper joint solver: limbs lag behind body motion, then settle naturally.
+          if (spawned.includes(person)) {
+            const joints = person.userData.joints || [];
+            const knockedOut = !!person.userData.knockedOut;
+            joints.forEach((joint: any, index: number) => {
+              const state = joint.userData.jointPhysics;
+              if (!state) return;
+              const side = index % 2 === 0 ? 1 : -1;
+              const armOrLeg = index < 9;
+              const targetX = knockedOut ? side * 0.24 : THREE.MathUtils.clamp(-velocity.z * (armOrLeg ? 0.045 : 0.025), -0.22, 0.22);
+              const targetZ = knockedOut ? side * 0.32 : THREE.MathUtils.clamp(velocity.x * (armOrLeg ? 0.055 : 0.03), -0.25, 0.25);
+              state.velocity.x += ((targetX - joint.rotation.x) * state.stiffness - state.velocity.x * state.damping) * dt;
+              state.velocity.z += ((targetZ - joint.rotation.z) * state.stiffness - state.velocity.z * state.damping) * dt;
+              joint.rotation.x += state.velocity.x * dt;
+              joint.rotation.z += state.velocity.z * dt;
+              joint.rotation.x = THREE.MathUtils.clamp(joint.rotation.x, -0.72, 0.72);
+              joint.rotation.z = THREE.MathUtils.clamp(joint.rotation.z, -0.78, 0.78);
+            });
           }
           person.rotation.x += velocity.z * dt * 0.35;
           person.rotation.z -= velocity.x * dt * 0.35;
