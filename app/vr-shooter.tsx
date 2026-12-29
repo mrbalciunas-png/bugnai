@@ -1388,6 +1388,7 @@ export default function VRShooter() {
               person.userData.velocity.z *= 0.75;
             } else if (ai.activity === "sofa" || ai.activity === "eat" || ai.activity === "sleep" || ai.activity === "wander") {
               if (ai.target) {
+                ai.gait = (ai.gait || 0) + dt * 7.5;
                 const delta = ai.target.clone().sub(person.position);
                 delta.y = 0;
                 const distance = delta.length();
@@ -1517,15 +1518,28 @@ export default function VRShooter() {
               const side = index % 2 === 0 ? 1 : -1;
               const armOrLeg = index < 9;
               const aiActivity = person.userData.dadAI?.activity;
-              let targetX = knockedOut ? side * 0.24 : THREE.MathUtils.clamp(-velocity.z * (armOrLeg ? 0.045 : 0.025), -0.22, 0.22);
-              let targetZ = knockedOut ? side * 0.32 : THREE.MathUtils.clamp(velocity.x * (armOrLeg ? 0.055 : 0.03), -0.25, 0.25);
-              // Relaxed seated pose on the sofa; hands move toward the mouth while eating.
-              if (!knockedOut && (aiActivity === "sofa" || aiActivity === "eat" || aiActivity === "sleep")) {
-                if (index === 3 || index === 9) targetX = aiActivity === "sleep" ? -0.55 : -0.72;
-                if (index === 4 || index === 10) targetX = aiActivity === "sleep" ? 0.85 : 1.18;
-                if (aiActivity === "eat" && (index === 0 || index === 6)) targetX = -0.72;
-                if (aiActivity === "eat" && (index === 1 || index === 7)) targetX = -0.95;
-                if (aiActivity === "sofa" && (index === 0 || index === 6)) targetX = -0.18;
+              let targetX = knockedOut ? side * 0.24 : 0;
+              let targetZ = knockedOut ? side * 0.32 : 0;
+              const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
+              const walking = !knockedOut && horizontalSpeed > 0.12 && (aiActivity === "wander" || aiActivity === "sofa" || aiActivity === "eat" || aiActivity === "sleep");
+              const gait = person.userData.dadAI?.gait || 0;
+              const stride = walking ? Math.sin(gait) * Math.min(0.34, horizontalSpeed * 0.48) : 0;
+              // Alternate hips and knees, with opposite arm swing, like a normal walking gait.
+              if (!knockedOut && walking) {
+                if (index === 3) targetX = stride;
+                if (index === 9) targetX = -stride;
+                if (index === 4) targetX = Math.max(0, -stride) * 1.25;
+                if (index === 10) targetX = Math.max(0, stride) * 1.25;
+                if (index === 0) targetX = -stride * 0.48;
+                if (index === 6) targetX = stride * 0.48;
+                if (index === 1 || index === 7) targetX = -0.12;
+              }
+              // Relaxed arm poses while stopped at the sofa, table, or bed.
+              if (!knockedOut && !walking && (aiActivity === "sofa" || aiActivity === "eat" || aiActivity === "sleep")) {
+                if (index === 3 || index === 9) targetX = aiActivity === "sleep" ? -0.20 : -0.12;
+                if (index === 4 || index === 10) targetX = aiActivity === "sleep" ? 0.28 : 0.08;
+                if (aiActivity === "eat" && (index === 0 || index === 6)) targetX = -0.42;
+                if (aiActivity === "eat" && (index === 1 || index === 7)) targetX = -0.62;
               }
               state.velocity.x += ((targetX - joint.rotation.x) * state.stiffness - state.velocity.x * state.damping) * dt;
               state.velocity.z += ((targetZ - joint.rotation.z) * state.stiffness - state.velocity.z * state.damping) * dt;
@@ -1535,8 +1549,12 @@ export default function VRShooter() {
               joint.rotation.z = THREE.MathUtils.clamp(joint.rotation.z, -0.78, 0.78);
             });
           }
-          person.rotation.x += velocity.z * dt * 0.35;
-          person.rotation.z -= velocity.x * dt * 0.35;
+          // Keep the torso upright; the previous per-frame rotation accumulation
+          // made the character pitch/roll more and more until he appeared to fly.
+          const movingLeanX = THREE.MathUtils.clamp(-velocity.z * 0.035, -0.055, 0.055);
+          const movingLeanZ = THREE.MathUtils.clamp(velocity.x * 0.035, -0.055, 0.055);
+          person.rotation.x += (movingLeanX - person.rotation.x) * Math.min(1, dt * 5);
+          person.rotation.z += (movingLeanZ - person.rotation.z) * Math.min(1, dt * 5);
           // Land on the room floor or any horizontal piece of furniture.
           const currentBounds = new THREE.Box3().setFromObject(person);
           const currentSize = currentBounds.getSize(new THREE.Vector3());
