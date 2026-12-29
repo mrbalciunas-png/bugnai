@@ -194,8 +194,7 @@ export default function VRShooter() {
       const makeStickman = () => {
         const person = new THREE.Group();
         person.userData.health = 300;
-        // Start the humanoid physics immediately so gravity applies even before it is grabbed or hit.
-        person.userData.velocity = new THREE.Vector3(0, -0.05, 0);
+        // Humanoids are simulated from rest; the physics loop applies gravity every frame.
         const skin = new THREE.MeshStandardMaterial({ color: 0xc98f6b, roughness: 0.72 });
         const shirt = new THREE.MeshStandardMaterial({ color: 0x354e68, roughness: 0.92 });
         const pants = new THREE.MeshStandardMaterial({ color: 0x252b35, roughness: 0.95 });
@@ -1289,8 +1288,13 @@ export default function VRShooter() {
         // Detect real-world planes such as tabletops and walls when WebXR supports it.
         [...spawned, ...props].forEach((person) => {
           if (Array.from(grabbed.values()).includes(person)) return;
-          const velocity = person.userData.velocity;
-          if (!velocity || velocity.lengthSq() < 0.00001) return;
+          let velocity = person.userData.velocity;
+          // Characters always receive gravity, even when standing still; props only simulate after release.
+          if (!velocity && spawned.includes(person)) {
+            velocity = new THREE.Vector3();
+            person.userData.velocity = velocity;
+          }
+          if (!velocity) return;
           const previousPosition = person.position.clone();
           const previousBounds = new THREE.Box3().setFromObject(person);
           velocity.y -= 9.81 * dt;
@@ -1372,8 +1376,11 @@ export default function VRShooter() {
             for (const surface of roomTopSurfaces) {
               const overlapsX = person.position.x + halfX > surface.minX && person.position.x - halfX < surface.maxX;
               const overlapsZ = person.position.z + halfZ > surface.minZ && person.position.z - halfZ < surface.maxZ;
-              const crossedTop = previousBounds.min.y >= surface.top - 0.035 && currentBounds.min.y <= surface.top;
-              if (!overlapsX || !overlapsZ || !crossedTop) continue;
+              const isRoomFloor = surface.top <= floorY + 0.12;
+              // Floor recovery also catches a character that was already slightly below the floor.
+              const crossedTop = previousBounds.min.y >= surface.top - 0.08 && currentBounds.min.y <= surface.top + 0.015;
+              const fellThroughFloor = isRoomFloor && currentBounds.min.y <= surface.top + 0.015;
+              if (!overlapsX || !overlapsZ || (!crossedTop && !fellThroughFloor)) continue;
               person.position.y += surface.top - currentBounds.min.y;
               if (Math.abs(velocity.y) > 0.75) playImpactSound(Math.abs(velocity.y));
               velocity.y = Math.abs(velocity.y) > 1.1 ? Math.abs(velocity.y) * 0.10 : 0;
