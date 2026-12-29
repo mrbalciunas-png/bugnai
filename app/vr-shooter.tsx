@@ -353,6 +353,8 @@ export default function VRShooter() {
       let fridgeGroup: any = null;
       // Room walls are built at +/-6 m; collision bounds must use that same edge.
       const roomHalfSize = 6.0;
+      // Remember the player's current floor to avoid snapping back to ground between stair frames.
+      let playerFloorHeight = 0;
       const stairStartZ = 3.75;
       const stairCount = 16;
       const stairRun = 0.36;
@@ -1521,14 +1523,16 @@ export default function VRShooter() {
             collisionRoom.updateWorldMatrix(true, false);
             const head = camera.getWorldPosition(new THREE.Vector3());
             const localHead = collisionRoom.worldToLocal(head.clone());
-            let targetFloorY = 0;
-            const onStairs = localHead.x > -5.15 && localHead.x < -3.05 && localHead.z <= stairStartZ && localHead.z >= stairStartZ - stairCount * stairRun;
+            const onStairs = localHead.x > -5.35 && localHead.x < -2.85 && localHead.z <= stairStartZ + 0.12 && localHead.z >= stairStartZ - stairCount * stairRun - 0.18;
             if (onStairs) {
-              targetFloorY = THREE.MathUtils.clamp((stairStartZ - localHead.z) / (stairCount * stairRun) * 3, 0, 3);
-            } else if (localHead.y > 3.2) {
-              // Stay on the upper floor only when the headset is physically at upper-floor height.
-              targetFloorY = 3;
+              const stairProgress = THREE.MathUtils.clamp((stairStartZ - localHead.z) / (stairCount * stairRun), 0, 1);
+              playerFloorHeight = stairProgress * 3;
+            } else {
+              const onUpperLanding = localHead.z < -2.0 || localHead.x > -1.9;
+              if (localHead.y > 3.0 && onUpperLanding) playerFloorHeight = 3;
+              // Keep the last stair height between frames instead of snapping to zero outside the stair strip.
             }
+            const targetFloorY = playerFloorHeight;
             const rigLocal = collisionRoom.worldToLocal(playerRig.getWorldPosition(new THREE.Vector3()));
             const desiredRigWorld = collisionRoom.localToWorld(new THREE.Vector3(rigLocal.x, targetFloorY, rigLocal.z));
             const currentRigWorld = playerRig.getWorldPosition(new THREE.Vector3());
