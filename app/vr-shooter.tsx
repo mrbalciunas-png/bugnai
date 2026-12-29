@@ -831,9 +831,9 @@ export default function VRShooter() {
         const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.34, 2.2), frameMat);
         bedFrame.position.set(-3.4, 0.28, 2.4);
         room.add(bedFrame);
-        const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.24, 2.08), new THREE.MeshStandardMaterial({ color: 0xe7e8e4, roughness: 0.95 }));
-        mattress.position.set(-3.4, 0.55, 2.4);
-        room.add(mattress);
+        const downstairsMattress = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.24, 2.08), new THREE.MeshStandardMaterial({ color: 0xe7e8e4, roughness: 0.95 }));
+        downstairsMattress.position.set(-3.4, 0.55, 2.4);
+        room.add(downstairsMattress);
         const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.42), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }));
         pillow.position.set(-3.4, 0.72, 1.65);
         room.add(pillow);
