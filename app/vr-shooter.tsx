@@ -81,6 +81,8 @@ export default function VRShooter() {
       let floorY = 0;
       let libraryTableTop: any = null;
       let detectedSurfacePlanes: any[] = [];
+      // Cached horizontal collision surfaces from the generated room (floor, tables, counters, seats, bed, etc.).
+      const roomTopSurfaces: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; top: number }> = [];
       const raycaster = new THREE.Raycaster();
       let activeTool = 'grab';
       let paintColor = '#ff3b8d';
@@ -594,6 +596,23 @@ export default function VRShooter() {
         const basis = new THREE.Matrix4().makeBasis(right, new THREE.Vector3(0, 1, 0), forward.clone().negate());
         room.quaternion.setFromRotationMatrix(basis);
         scene.add(room);
+
+        // Cache broad, thin, upward-facing geometry as solid landing surfaces.
+        roomTopSurfaces.length = 0;
+        room.updateWorldMatrix(true, true);
+        room.traverse((object: any) => {
+          if (!object.isMesh || !object.geometry) return;
+          const bounds = new THREE.Box3().setFromObject(object);
+          if (bounds.isEmpty()) return;
+          const size = bounds.getSize(new THREE.Vector3());
+          // Exclude walls, legs, trim and small decorative parts.
+          if (size.y > 0.20 || size.x < 0.28 || size.z < 0.22) return;
+          roomTopSurfaces.push({
+            minX: bounds.min.x, maxX: bounds.max.x,
+            minZ: bounds.min.z, maxZ: bounds.max.z,
+            top: bounds.max.y
+          });
+        });
       };
 
       const makeTableAndProps = (floorPoint: any, right: any, forward: any) => {
@@ -1263,7 +1282,6 @@ export default function VRShooter() {
               // (The next grab starts with a fresh movement sample.)
             }
           });
-          detectedSurfacePlanes = [];
           reticle.visible = false;
         }
         // Detect real-world planes such as tabletops and walls when WebXR supports it.
@@ -1272,7 +1290,8 @@ export default function VRShooter() {
           const velocity = person.userData.velocity;
           if (!velocity || velocity.lengthSq() < 0.00001) return;
           const previousPosition = person.position.clone();
-          velocity.y -= 3.8 * dt;
+          const previousBounds = new THREE.Box3().setFromObject(person);
+          velocity.y -= 9.81 * dt;
           person.position.addScaledVector(velocity, dt);
 
           // Solid room boundaries: stop thrown/knocked characters and props at all four walls.
@@ -1341,38 +1360,36 @@ export default function VRShooter() {
           }
           person.rotation.x += velocity.z * dt * 0.35;
           person.rotation.z -= velocity.x * dt * 0.35;
-          const center = person.position.clone().add(new THREE.Vector3(0, 0.78, 0));
-          let impacted = false;
-          for (const plane of detectedSurfacePlanes) {
-            const planePosition = new THREE.Vector3().setFromMatrixPosition(plane.pose);
-            const planeRotation = new THREE.Quaternion().setFromRotationMatrix(plane.pose);
-            const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(planeRotation).normalize();
-            const distance = center.clone().sub(planePosition).dot(normal);
-            if (Math.abs(distance) > 0.14 || plane.polygon.length < 3) continue;
-            const local = center.clone().sub(planePosition).applyQuaternion(planeRotation.clone().invert());
-            let inside = false;
-            for (let i = 0, j = plane.polygon.length - 1; i < plane.polygon.length; j = i++) {
-              const a = plane.polygon[i], b = plane.polygon[j];
-              if (((a.z > local.z) !== (b.z > local.z)) &&
-                  local.x < (b.x - a.x) * (local.z - a.z) / ((b.z - a.z) || 0.00001) + a.x) inside = !inside;
+          // Land on the room floor or any horizontal piece of furniture.
+          const currentBounds = new THREE.Box3().setFromObject(person);
+          const currentSize = currentBounds.getSize(new THREE.Vector3());
+          const halfX = Math.max(0.06, currentSize.x * 0.5);
+          const halfZ = Math.max(0.06, currentSize.z * 0.5);
+          let landed = false;
+          if (velocity.y <= 0) {
+            for (const surface of roomTopSurfaces) {
+              const overlapsX = person.position.x + halfX > surface.minX && person.position.x - halfX < surface.maxX;
+              const overlapsZ = person.position.z + halfZ > surface.minZ && person.position.z - halfZ < surface.maxZ;
+              const crossedTop = previousBounds.min.y >= surface.top - 0.035 && currentBounds.min.y <= surface.top;
+              if (!overlapsX || !overlapsZ || !crossedTop) continue;
+              person.position.y += surface.top - currentBounds.min.y;
+              if (Math.abs(velocity.y) > 0.75) playImpactSound(Math.abs(velocity.y));
+              velocity.y = Math.abs(velocity.y) > 1.1 ? Math.abs(velocity.y) * 0.10 : 0;
+              velocity.x *= 0.72;
+              velocity.z *= 0.72;
+              landed = true;
+              break;
             }
-            if (!inside) continue;
-            if (velocity.length() > 0.75) makeSplatter(center.clone());
-            person.position.addScaledVector(normal, -distance);
-            velocity.reflect(normal).multiplyScalar(0.18);
-            impacted = true;
-            break;
           }
-          const restingY = props.includes(person) ? floorY + 0.81 : floorY;
-          if (person.position.y < restingY) {
-            person.position.y = restingY;
-            if (!impacted && velocity.length() > 0.75) makeSplatter(person.position.clone());
-            velocity.y = Math.abs(velocity.y) * 0.12;
-            velocity.x *= 0.35;
-            velocity.z *= 0.35;
-            impacted = true;
+          // If no generated room exists yet, retain a simple tracked-floor fallback.
+          if (!landed && roomTopSurfaces.length === 0 && currentBounds.min.y < floorY) {
+            person.position.y += floorY - currentBounds.min.y;
+            velocity.y = Math.abs(velocity.y) > 1.1 ? Math.abs(velocity.y) * 0.10 : 0;
+            velocity.x *= 0.72;
+            velocity.z *= 0.72;
+            landed = true;
           }
-          if (impacted && velocity.length() < 0.25) person.userData.velocity = null;
+          if (landed && velocity.length() < 0.28) person.userData.velocity = null;
         });
         for (let i = damagePopups.length - 1; i >= 0; i--) {
           const popup = damagePopups[i];
