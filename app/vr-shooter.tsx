@@ -640,7 +640,9 @@ export default function VRShooter() {
         const upperFloorMat = new THREE.MeshStandardMaterial({ color: 0x9b6b43, map: woodTexture, roughness: 0.82 });
         const upperFloorParts = [
           { x: 0, z: -4.05, sx: 12, sz: 3.9 },
-          { x: 0.2, z: 1.95, sx: 8.4, sz: 8.1 }
+          // Split the front landing around the staircase so the stairs are not buried under the floor.
+          { x: -5.6, z: 1.95, sx: 0.8, sz: 8.1 },
+          { x: 1.1, z: 1.95, sx: 6.2, sz: 8.1 }
         ];
         upperFloorParts.forEach((part) => {
           const slab = new THREE.Mesh(new THREE.BoxGeometry(part.sx, 0.18, part.sz), upperFloorMat);
@@ -1523,7 +1525,8 @@ export default function VRShooter() {
             const onStairs = localHead.x > -5.15 && localHead.x < -3.05 && localHead.z <= stairStartZ && localHead.z >= stairStartZ - stairCount * stairRun;
             if (onStairs) {
               targetFloorY = THREE.MathUtils.clamp((stairStartZ - localHead.z) / (stairCount * stairRun) * 3, 0, 3);
-            } else if (localHead.z < -2.05 || localHead.x > -2.0) {
+            } else if (localHead.y > 3.2) {
+              // Stay on the upper floor only when the headset is physically at upper-floor height.
               targetFloorY = 3;
             }
             const rigLocal = collisionRoom.worldToLocal(playerRig.getWorldPosition(new THREE.Vector3()));
