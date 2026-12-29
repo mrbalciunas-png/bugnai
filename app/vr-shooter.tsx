@@ -1300,29 +1300,48 @@ export default function VRShooter() {
           velocity.y -= 9.81 * dt;
           person.position.addScaledVector(velocity, dt);
 
-          // Solid room boundaries: stop thrown/knocked characters and props at all four walls.
+          // Solid room boundaries: use WORLD coordinates, then convert into the room's local space.
+          // The old code treated person.position as world-space, which fails when the room is rotated.
           if (collisionRoom) {
             collisionRoom.updateWorldMatrix(true, false);
-            const localPosition = collisionRoom.worldToLocal(person.position.clone());
-            const wallMargin = props.includes(person) ? 0.32 : 0.42;
-            let hitWall = false;
-            if (localPosition.x < -roomHalfSize + wallMargin || localPosition.x > roomHalfSize - wallMargin) {
-              localPosition.x = THREE.MathUtils.clamp(localPosition.x, -roomHalfSize + wallMargin, roomHalfSize - wallMargin);
-              hitWall = true;
+            person.updateWorldMatrix(true, false);
+            const worldBounds = new THREE.Box3().setFromObject(person);
+            const centerWorld = person.getWorldPosition(new THREE.Vector3());
+            const centerLocal = collisionRoom.worldToLocal(centerWorld.clone());
+            const boundsCorners = [
+              [worldBounds.min.x, worldBounds.min.y, worldBounds.min.z],
+              [worldBounds.min.x, worldBounds.min.y, worldBounds.max.z],
+              [worldBounds.min.x, worldBounds.max.y, worldBounds.min.z],
+              [worldBounds.min.x, worldBounds.max.y, worldBounds.max.z],
+              [worldBounds.max.x, worldBounds.min.y, worldBounds.min.z],
+              [worldBounds.max.x, worldBounds.min.y, worldBounds.max.z],
+              [worldBounds.max.x, worldBounds.max.y, worldBounds.min.z],
+              [worldBounds.max.x, worldBounds.max.y, worldBounds.max.z],
+            ];
+            let halfX = 0;
+            let halfZ = 0;
+            for (const corner of boundsCorners) {
+              const localCorner = collisionRoom.worldToLocal(new THREE.Vector3(corner[0], corner[1], corner[2]));
+              halfX = Math.max(halfX, Math.abs(localCorner.x - centerLocal.x));
+              halfZ = Math.max(halfZ, Math.abs(localCorner.z - centerLocal.z));
             }
-            if (localPosition.z < -roomHalfSize + wallMargin || localPosition.z > roomHalfSize - wallMargin) {
-              localPosition.z = THREE.MathUtils.clamp(localPosition.z, -roomHalfSize + wallMargin, roomHalfSize - wallMargin);
-              hitWall = true;
-            }
+            const limitX = Math.max(0, roomHalfSize - halfX - 0.025);
+            const limitZ = Math.max(0, roomHalfSize - halfZ - 0.025);
+            const oldX = centerLocal.x;
+            const oldZ = centerLocal.z;
+            centerLocal.x = THREE.MathUtils.clamp(centerLocal.x, -limitX, limitX);
+            centerLocal.z = THREE.MathUtils.clamp(centerLocal.z, -limitZ, limitZ);
+            const hitWall = oldX !== centerLocal.x || oldZ !== centerLocal.z;
             if (hitWall) {
-              person.position.copy(collisionRoom.localToWorld(localPosition));
+              const allowedWorld = collisionRoom.localToWorld(centerLocal.clone());
+              person.position.copy(person.parent ? person.parent.worldToLocal(allowedWorld) : allowedWorld);
               const localVelocity = velocity.clone().applyQuaternion(collisionRoom.quaternion.clone().invert());
-              if (Math.abs(localPosition.x - (-roomHalfSize + wallMargin)) < 0.001 && localVelocity.x < 0) localVelocity.x = 0;
-              if (Math.abs(localPosition.x - (roomHalfSize - wallMargin)) < 0.001 && localVelocity.x > 0) localVelocity.x = 0;
-              if (Math.abs(localPosition.z - (-roomHalfSize + wallMargin)) < 0.001 && localVelocity.z < 0) localVelocity.z = 0;
-              if (Math.abs(localPosition.z - (roomHalfSize - wallMargin)) < 0.001 && localVelocity.z > 0) localVelocity.z = 0;
+              if (oldX < -limitX && localVelocity.x < 0) localVelocity.x = 0;
+              if (oldX > limitX && localVelocity.x > 0) localVelocity.x = 0;
+              if (oldZ < -limitZ && localVelocity.z < 0) localVelocity.z = 0;
+              if (oldZ > limitZ && localVelocity.z > 0) localVelocity.z = 0;
               velocity.copy(localVelocity.applyQuaternion(collisionRoom.quaternion));
-              velocity.multiplyScalar(0.35);
+              velocity.multiplyScalar(0.25);
               playImpactSound(velocity.length());
             }
           }
