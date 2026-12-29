@@ -73,6 +73,7 @@ export default function VRShooter() {
 
       const spawned: any[] = [];
       const props: any[] = [];
+      let hasCreatedPropTable = false;
       const grabbed = new Map<any, any>();
       const previousControllerPositions = new Map<any, any>();
       const controllerVelocities = new Map<any, any>();
@@ -1031,7 +1032,10 @@ export default function VRShooter() {
         if (!hasSpawnedRoom) { makeRoom(floorMatrixPosition(floorMatrix), cameraRight, cameraForward); hasSpawnedRoom = true; }
         scene.add(person);
         spawned.push(person);
-        if (props.length === 0) makeTableAndProps(floorMatrixPosition(floorMatrix), cameraRight, cameraForward);
+        if (!hasCreatedPropTable) {
+          makeTableAndProps(floorMatrixPosition(floorMatrix), cameraRight, cameraForward);
+          hasCreatedPropTable = true;
+        }
         setSpawnCount(spawned.length);
         setStatus("Atsirado 4 × 4 m kambario zona. Veikėjai ir stalas kuriami šios zonos viduje.");
       };
