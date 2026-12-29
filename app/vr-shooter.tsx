@@ -684,9 +684,76 @@ export default function VRShooter() {
         const upperCabinet = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.72, 0.42), cabinetMat);
         upperCabinet.position.set(-3.9, 2.05, -5.45);
         room.add(upperCabinet);
-        const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.15, 0.78), new THREE.MeshStandardMaterial({ color: 0xcbd4dc, metalness: 0.35, roughness: 0.35 }));
-        fridge.position.set(-5.15, 1.08, -4.9);
-        room.add(fridge);
+        // Full-size fridge with shelves, a hinged interactive door, and loose groceries.
+        const fridgeGroup = new THREE.Group();
+        fridgeGroup.position.set(-5.15, 0, -4.9);
+        const fridgeBodyMat = new THREE.MeshStandardMaterial({ color: 0xcbd4dc, metalness: 0.32, roughness: 0.34 });
+        const fridgeInsideMat = new THREE.MeshStandardMaterial({ color: 0x87939b, metalness: 0.12, roughness: 0.65 });
+        const fridgeBody = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.15, 0.78), fridgeBodyMat);
+        fridgeBody.position.y = 1.075;
+        fridgeGroup.add(fridgeBody);
+        const innerBack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.88, 0.035), fridgeInsideMat);
+        innerBack.position.set(0, 1.08, 0.395);
+        fridgeGroup.add(innerBack);
+        for (const y of [0.48, 0.94, 1.40, 1.84]) {
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.035, 0.62), new THREE.MeshStandardMaterial({ color: 0xe6edf0, metalness: 0.12, roughness: 0.35 }));
+          shelf.position.set(0, y, 0.02);
+          fridgeGroup.add(shelf);
+        }
+        // Door hinge pivots at the left edge; the controller trigger opens/closes it.
+        const fridgeDoor = new THREE.Group();
+        fridgeDoor.position.set(-0.43, 1.08, 0.43);
+        const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.12, 0.10), fridgeBodyMat);
+        doorPanel.position.set(0.42, 0, -0.035);
+        fridgeDoor.add(doorPanel);
+        const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.72, 0.07), new THREE.MeshStandardMaterial({ color: 0x687782, metalness: 0.75, roughness: 0.24 }));
+        doorHandle.position.set(0.76, 0.02, 0.045);
+        fridgeDoor.add(doorHandle);
+        fridgeGroup.add(fridgeDoor);
+        fridgeGroup.userData.fridgeDoor = fridgeDoor;
+        room.add(fridgeGroup);
+        // Colorful food containers and produce are separate grabbable objects inside.
+        const addGroceries = (kind: string, x: number, y: number, z: number, color: number) => {
+          const grocery = new THREE.Group();
+          const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
+          if (kind === "milk") {
+            const carton = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.27, 0.14), new THREE.MeshStandardMaterial({ color: 0xf2f4f1, roughness: 0.8 }));
+            carton.position.y = 0.135; grocery.add(carton);
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.035, 12), new THREE.MeshStandardMaterial({ color: 0x3b83c7 }));
+            cap.position.set(0, 0.29, 0); grocery.add(cap);
+            const label = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.008), new THREE.MeshStandardMaterial({ color: 0x5ca7d8 }));
+            label.position.set(0, 0.14, 0.075); grocery.add(label);
+          } else if (kind === "bottle") {
+            const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.24, 16), mat);
+            bottle.position.y = 0.12; grocery.add(bottle);
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.035, 0.07, 12), mat);
+            neck.position.y = 0.275; grocery.add(neck);
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.035, 12), new THREE.MeshStandardMaterial({ color: 0xf2f2ed }));
+            cap.position.y = 0.325; grocery.add(cap);
+          } else if (kind === "egg") {
+            const egg = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf4ead5, roughness: 0.9 }));
+            egg.scale.set(0.78, 1.18, 0.78); egg.position.y = 0.07; grocery.add(egg);
+          } else {
+            const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), mat);
+            fruit.scale.set(1, 0.88, 1); fruit.position.y = 0.08; grocery.add(fruit);
+            if (kind === "apple") {
+              const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.035, 6), new THREE.MeshStandardMaterial({ color: 0x65452c }));
+              stem.position.y = 0.16; grocery.add(stem);
+            }
+          }
+          grocery.position.set(x, y, z);
+          grocery.userData.kind = "grocery-" + kind;
+          grocery.userData.velocity = null;
+          room.add(grocery);
+          props.push(grocery);
+        };
+        addGroceries("milk", -5.34, 0.48, -4.80, 0xffffff);
+        addGroceries("apple", -5.00, 0.48, -4.80, 0xd93636);
+        addGroceries("orange", -5.35, 0.98, -4.80, 0xf28c28);
+        addGroceries("bottle", -5.00, 0.98, -4.80, 0x65a8d1);
+        addGroceries("egg", -5.30, 1.43, -4.80, 0xf4ead5);
+        addGroceries("apple", -5.05, 1.43, -4.80, 0x5eaa55);
+        addGroceries("bottle", -5.27, 1.84, -4.80, 0x73ad72);
         const rugBedroom = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.025, 2.0), new THREE.MeshStandardMaterial({ color: 0x647d8e, roughness: 1 }));
         rugBedroom.position.set(-3.4, 0.018, 2.4);
         room.add(rugBedroom);
@@ -1199,6 +1266,7 @@ export default function VRShooter() {
               const meshes: any[] = [];
               spawned.forEach((person) => person.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
               props.forEach((prop) => prop.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); }));
+              fridgeGroup.traverse((obj: any) => { if (obj.isMesh) meshes.push(obj); });
               const controllerIndex = controllers.indexOf(controller);
               const menuButtons = controllerMenuButtons[controllerIndex] || [];
               const grips = (renderer as any).userData?.grips || [];
@@ -1207,6 +1275,18 @@ export default function VRShooter() {
               const libraryVisible = !!menuGrip?.parent && !!(renderer as any).userData?.libraryMenu?.visible;
               const libraryHits = libraryVisible ? raycaster.intersectObjects(menuButtons, false) : [];
               const intersections = raycaster.intersectObjects(meshes, false);
+              if (intersections.length) {
+                let hitRoot: any = intersections[0].object;
+                while (hitRoot.parent && hitRoot !== fridgeGroup) hitRoot = hitRoot.parent;
+                if (hitRoot === fridgeGroup) {
+                  const door = fridgeGroup.userData.fridgeDoor;
+                  const isOpen = Math.abs(door.rotation.y) > 0.45;
+                  door.rotation.y = isOpen ? 0 : -1.65;
+                  setStatus(isOpen ? "Šaldytuvas uždarytas." : "Šaldytuvas atidarytas — gali paimti maistą!");
+                  playGameSound("select");
+                  return;
+                }
+              }
               if (libraryHits.length) {
                 const itemKind = libraryHits[0].object.userData.spawnKind;
                 const dropPoint = libraryTableTop ? libraryTableTop.clone() : camera.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.5, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())));
